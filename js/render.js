@@ -102,6 +102,8 @@ function drawEnemy(e) {
   const top = fy + yoff - h;
   if (e.st.stun) { c.fillStyle = '#ffe14d'; for (let i = 0; i < 3; i++) { const a = G.t * 6 + i * 2.1; c.fillRect(Math.round((x + Math.cos(a) * 12) / PS) * PS, Math.round((top + 4 + Math.sin(a) * 4) / PS) * PS, PS, PS); } }
   if (e.mark) { c.strokeStyle = '#ff5a8a'; c.lineWidth = 3; ell(c, x, fy, r + 10, (r + 10) * .45); c.stroke(); c.fillStyle = '#ff5a8a'; c.fillRect(x - PS, top - 9, PS * 2, PS * 2); }
+  { const pips = []; if (e.st.chill) pips.push('#8fe0ff'); if (e.st.burn) pips.push('#ff7a3d'); if (e.st.poison) pips.push('#8be04a'); if (e.st.bleed) pips.push('#ff3a5a'); if (e.st.vuln) pips.push('#c070ff');
+    pips.forEach((col, i) => { const px = Math.round((x - pips.length * PS * 1.5 + i * PS * 3) / PS) * PS, py = Math.round((top - 17) / PS) * PS; c.fillStyle = '#0d0b12'; c.fillRect(px - 1, py - 1, PS * 2 + 2, PS * 2 + 2); c.fillStyle = col; c.fillRect(px, py, PS * 2, PS * 2); }); }
   if (!e.boss && (e.hp < e.max || e.champ)) {
     const w = Math.max(8, Math.round(r * 2.2 / PS)) * PS, bx = Math.round((x - w / 2) / PS) * PS, by = Math.round((top - 6) / PS) * PS;
     c.fillStyle = '#0d0b12'; c.fillRect(bx - PS, by - PS, w + PS * 2, PS * 3);
@@ -164,7 +166,7 @@ function drawDrop(d) {
   const c = lx, b = Math.max(0, Math.sin(Math.min(d.t, 1) * Math.PI) * d.vz * (1 - Math.min(d.t, 1)) * .5);
   if (d.gold) { c.fillStyle = '#7a5a00'; c.fillRect(Math.round((d.x - 6) / PS) * PS, Math.round((d.y - 6 - b) / PS) * PS, PS * 3, PS * 3); c.fillStyle = '#ffd34d'; c.fillRect(Math.round((d.x - 3) / PS) * PS, Math.round((d.y - 6 - b) / PS) * PS, PS * 2, PS * 2); return; }
   if (d.globe) { c.fillStyle = '#7a1020'; ell(c, d.x, d.y - b - 4, 9, 9); c.fill(); c.fillStyle = '#ff3a50'; ell(c, d.x, d.y - b - 4, 6.5, 6.5); c.fill(); c.fillStyle = '#ffd0d6'; c.fillRect(d.x - 4, d.y - b - 8, PS, PS); return; }
-  const it = d.item, col = RCOL[RAR[it.rar]], R_ = it.rar;
+  const it = d.item, col = itemCol(it), R_ = it.rar;
   c.globalAlpha = .4; c.fillStyle = col; ell(c, d.x, d.y + 3, 10 + R_ * 3, 4 + R_); c.fill(); c.globalAlpha = 1;
   if (R_ >= 1) {
     const w = [0, 6, 10, 16][R_], hg = [0, 80, 150, 230][R_], fl = .8 + .2 * Math.sin(G.t * 7 + d.x);

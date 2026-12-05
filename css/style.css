@@ -160,3 +160,42 @@ kbd{background:#2a2a36;border:1px solid #444;border-bottom-width:2px;border-radi
 .skgrid .skcard{margin-bottom:0}
 .slotTag{margin-left:6px;font-size:10px;background:#3a5a3a;border:1px solid #6a6;border-radius:3px;padding:0 5px;color:#cfc}
 @media(max-width:1250px){.slot{width:40px;height:40px;font-size:19px}.orb{width:72px;height:72px}.skgrid{grid-template-columns:1fr}}
+
+/* ===== touch / mobile ===== */
+.stick{position:fixed;display:none;width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;border:3px solid #fff5;background:#ffffff14;z-index:15;pointer-events:none}
+.stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:#ffffff55;border:3px solid #fff8}
+.stick.aim{border-color:#ff9a6a88;background:#ff7a3a14}.stick.aim i{background:#ff9a6a66;border-color:#ffb08a}
+body.touch{touch-action:none;overscroll-behavior:none;-webkit-touch-callout:none}
+body.touch #panel{touch-action:pan-y}
+body.touch #panelBody{touch-action:pan-y;-webkit-overflow-scrolling:touch}
+body.touch .ctrl,body.touch #objective{display:none}
+body.touch #topL{width:200px;left:8px;top:8px}
+body.touch #floorName{font-size:13px}
+body.touch #buffs{top:52px;left:8px;width:200px}
+body.touch #topR{right:8px;top:8px}
+body.touch #mm{width:112px;height:82px}
+body.touch #bottom{left:auto;right:6px;bottom:14px;transform:none;flex-direction:column-reverse;align-items:flex-end;gap:6px}
+body.touch .orb{position:fixed;width:58px;height:58px;bottom:14px}
+body.touch .orb.hp{left:8px}
+body.touch .orb.mp{left:74px}
+body.touch .orb span{font-size:9px}
+body.touch #skillbar{display:grid;grid-template-columns:repeat(5,44px);gap:4px;pointer-events:auto}
+body.touch .slot{width:44px;height:44px;font-size:21px;pointer-events:auto}
+body.touch .slot .key{font-size:8px}
+body.touch #menuBtns{left:auto;right:6px;top:100px;bottom:auto;flex-direction:row;gap:4px}
+body.touch #menuBtns button{padding:6px 8px;font-size:12px}
+body.touch #menuBtns kbd{display:none}
+body.touch #toasts{top:48px}
+body.touch #banner h1{font-size:28px}body.touch #banner p{font-size:13px}
+body.touch .tbox{padding:10px}body.touch #classes{grid-template-columns:repeat(2,1fr)}
+body.touch #xpWrap{height:6px}
+.presets{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:12px;color:#99a}
+.prs{display:flex;gap:5px;align-items:center;background:#0006;border:1px solid #fff2;padding:3px 6px}
+.prs b{color:#ffd98a}.prs i{font-style:normal;min-width:70px;letter-spacing:1px}
+.rxlist{font-size:11.5px;color:#aab;display:flex;flex-direction:column;gap:5px}
+.setb{margin-top:8px;border-top:1px dashed #4cff8a55;padding-top:6px}
+@media(max-height:520px){#panelBody{padding:8px 10px;max-height:96vh}.ptitle h2{font-size:15px}}
+#title{align-items:flex-start;-webkit-overflow-scrolling:touch}
+#title .tbox{margin:auto}
+body.touch #title{touch-action:pan-y}
+body.touch .ccard{padding:8px}

@@ -57,9 +57,15 @@ function updateHUD() {
   set(12, P.pcd, 5, false, P.potions);
   // floor info
   if (G) {
-    $('floorName').textContent = `ชั้น ${G.floor} · ${G.zone.th}`;
+    $('floorName').textContent = (G.rift ? `🌀 Rift ${G.rift.lvl}` : `ชั้น ${G.floor}`) + ` · ${G.zone.th}` + (G.tor ? ` · 🔥T${G.tor}` : '');
     const prog = G.boss ? (G.bossDone ? 1 : 0) : G.total ? G.killed / G.total : 0;
     $('progBar').style.width = Math.min(100, prog * (G.boss ? 100 : 100 / .7)) + '%';
+    if (G.rift) {
+      const R_ = G.rift, tm = Math.max(0, R_.t), mm = Math.floor(tm / 60), ss = String(Math.floor(tm % 60)).padStart(2, '0');
+      const alive = G.enemies.filter(e => e.hp > 0).length;
+      $('progBar').style.width = Math.min(100, R_.stage === 'clear' ? (1 - alive / Math.max(1, G.total)) * 100 : R_.stage === 'boss' ? 100 : 100) + '%';
+      $('objective').textContent = R_.stage === 'clear' ? `⏱ ${mm}:${ss} · กำจัดศัตรูทั้งหมด (เหลือ ${alive})` : R_.stage === 'boss' ? `⏱ ${mm}:${ss} · ล่าผู้พิทักษ์ Rift!` : '🌀 สำเร็จ! เข้าประตูเพื่อออกจาก Rift';
+    } else
     $('objective').textContent = G.boss ? (G.bossDone ? 'เข้าประตูมิติเพื่อไปต่อ' : 'สังหารบอส!') : (G.portalOpen ? '🌀 ประตูมิติเปิดแล้ว — กำจัดต่อเพื่อฟาร์ม หรือเข้าประตู' : `กำจัดศัตรู ${G.killed}/${G.total} (ต้อง 70%)`);
     const b = G.bossE;
     $('bossBar').style.display = b && !b.dead && mode !== 'title' ? 'block' : 'none';
@@ -88,10 +94,16 @@ function baseLine(it) {
   if (it.slot === 'ring' || it.slot === 'amulet') return '';
   return `เกราะ <b>${Math.round(it.base)}</b>`;
 }
+function setTip(it) {
+  const S = SETS[it.set], n = (P.setCount && P.setCount[it.set]) || 0;
+  const pcs = Object.entries(S.pieces).map(([sl, nm]) => { const on = SLOTS.some(x => P.eq[x] && P.eq[x].set === it.set && P.eq[x].slot === sl); return `<span style="color:${on ? SET_COL : '#667'}">${on ? '◆' : '◇'} ${nm}</span>`; }).join('<br>');
+  const bon = [2, 3, 4].map(k => `<div style="color:${n >= k ? SET_COL : '#667'}">(${k}) ${S.bonus[k].t}</div>`).join('');
+  return `<div class="setb"><div style="color:${SET_COL};font-weight:700">${S.n} (${n}/4)</div><div style="font-size:11px;margin:3px 0">${pcs}</div><div style="font-size:11px">${bon}</div></div>`;
+}
 function itemTip(it, rerollable) {
-  const col = RCOL[RAR[it.rar]];
+  const col = itemCol(it);
   const aff = it.aff.map((a, i) => `<div class="aff"><span>${affixText(a.k, a.v)}</span>${rerollable ? `<button class="rr" onclick="event.stopPropagation();doReroll(${i})">↻ ${fmt(rerollCost(it))}g</button>` : ''}</div>`).join('');
-  return `<div class="itip"><div class="nm" style="color:${col}">${it.name}</div><div class="sub">${RAR_N[it.rar]} · ${SLOT_N[it.slot]} · ilvl ${it.ilvl}${it.lock ? ' · 🔒' : ''}</div><div class="base">${baseLine(it)}</div>${aff}${it.leg ? `<div class="legt">★ ${LEG[it.leg].d}</div>` : ''}</div>`;
+  return `<div class="itip"><div class="nm" style="color:${col}">${it.name}</div><div class="sub">${it.set ? 'เซ็ต' : RAR_N[it.rar]} · ${SLOT_N[it.slot]} · ilvl ${it.ilvl}${it.lock ? ' · 🔒' : ''}</div><div class="base">${baseLine(it)}</div>${aff}${it.leg ? `<div class="legt">★ ${LEG[it.leg].d}</div>` : ''}${it.set ? setTip(it) : ''}</div>`;
 }
 function showTip(html, x, y) {
   const t = $('tip'); t.innerHTML = html; t.classList.remove('hidden');
@@ -114,7 +126,7 @@ function hv(id, ev) { const it = findItem(id); if (it) hoverItem(ev, it, SLOTS.s
 /* ----- inventory ----- */
 function cellHTML(it, extra) {
   if (!it) return `<div class="cell empty ${extra.cls || ''}">${extra.lbl || ''}</div>`;
-  const col = RCOL[RAR[it.rar]];
+  const col = itemCol(it);
   return `<div class="cell ${SEL === it.id ? 'sel' : ''}" style="border-color:${col};${it.rar >= 2 ? 'box-shadow:0 0 8px ' + col + '66 inset' : ''}" onmousemove="hv('${it.id}',event)" onmouseleave="hideTip()" onclick="selItem('${it.id}')" ondblclick="equipItem('${it.id}')" oncontextmenu="event.preventDefault();quick('${it.id}')">${it.icon}<span class="il">${it.ilvl}</span>${it.lock ? '<span class="lk">🔒</span>' : ''}</div>`;
 }
 function statSummary() {
@@ -225,11 +237,15 @@ function renderSkills() {
       <div class="acts"><button class="btn mini gold" ${r < 5 && P.pts > 0 ? '' : 'disabled'} onclick="spendPt('${p.id}',true)">+ อัพ</button></div></div></div>`;
   }).join('');
   const cost = 50 * P.level, learned = Object.keys(P.skills).length;
-  $('panelBody').innerHTML = head(`📖 สกิล & พาสซีฟ — ${c.icon} ${c.n}`) + `<div class="pts">แต้มคงเหลือ: ${P.pts} <span style="color:#889;font-size:12px;font-weight:400">(1 แต้ม/เลเวล · สกิล/พาสซีฟสูงสุด 5 แต้ม · เรียนแล้ว ${learned}/${c.skills.length} สกิล — แต้มมีจำกัด ต้องเลือกบิลด์!)</span></div>
+  $('panelBody').innerHTML = head(`📖 สกิล & พาสซีฟ — ${c.icon} ${c.n}`) + `<div class="pts">แต้มคงเหลือ: ${P.pts} <span style="color:#889;font-size:12px;font-weight:400">(1 แต้ม/เลเวลจนถึง Lv.20 แล้ว 2 แต้ม/เลเวล · +1 แต้มเมื่อพิชิตบอสแต่ละตัวครั้งแรก · สกิลสูงสุด 5 แต้ม · เรียนแล้ว ${learned}/${c.skills.length})</span></div>
     <div class="title2" style="margin-top:8px">Hotbar 10 ช่อง — คลิกช่องเพื่อเลือก แล้วกด "ใส่ช่อง" ที่สกิล (ช่อง: เมาส์ขวา, Q, E, R, 1–6)</div>
     <div class="hbrow">${bar}</div>
+    <div class="presets"><span>บิลด์ที่บันทึก (กด <kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> สลับระหว่างเล่น):</span>${[0, 1, 2].map(i => { const pr = P.presets[i]; const ic = pr ? pr.slots.filter(Boolean).slice(0, 5).map(id => SK[id] ? SK[id].icon : '').join('') : '— ว่าง —';
+      return `<div class="prs"><b>${i + 1}</b><i>${ic}</i><button class="btn mini" onclick="savePreset(${i});renderSkills()">💾 บันทึก</button><button class="btn mini" ${pr ? '' : 'disabled'} onclick="loadPreset(${i})">โหลด</button></div>`; }).join('')}</div>
     <div class="skwrap"><div class="skcol" style="min-width:560px"><div class="title2">สกิลแอคทีฟ (${c.skills.length})</div><div class="skgrid">${skCards}</div></div>
     <div class="skcol" style="max-width:400px;min-width:300px"><div class="title2">พาสซีฟ</div>${passCards}
+    <div class="title2" style="margin-top:12px">⚗ ปฏิกิริยาธาตุ (Synergy)</div>
+    <div class="rxlist">${Object.values(REACTIONS).map(r => `<div><b style="color:${r.col}">${r.n}</b> — ${r.d}</div>`).join('')}</div>
     <div style="margin-top:12px"><button class="btn red" onclick="respec()" ${P.gold >= cost ? '' : 'disabled'}>↺ รีเซ็ตแต้มทั้งหมด (${fmt(cost)} ทอง)</button></div></div></div>`;
 }
 function pickSlot(i) { selSlot = selSlot === i ? null : i; renderSkills(); }
@@ -264,13 +280,22 @@ function renderPause() {
     <button class="btn" onclick="closePanel()">▶ เล่นต่อ</button>
     <div><div class="title2">เดินทางไปชั้น (เช็คพอยต์ที่เคยถึง) — ฟาร์มชั้นที่เหมาะกับบิลด์</div><div class="cpgrid">${cps.map(f => `<button class="btn mini ${G && 1 + 5 * Math.floor((G.floor - 1) / 5) === f ? 'on' : ''}" onclick="travelTo(${f})">ชั้น ${f}${f % 5 === 1 && f > 1 ? '' : ''}</button>`).join('')}</div>
     <div style="font-size:11px;color:#778;margin-top:4px">บอสอยู่ที่ชั้น 5, 10, 15, 20… (ทุก 5 ชั้น) · ถึงชั้นสูงสุดแล้ว: ${P.maxFloor}</div></div>
-    <button class="btn ${SETTINGS.sound ? 'on' : ''}" onclick="SETTINGS.sound=!SETTINGS.sound;renderPause()">เสียง: ${SETTINGS.sound ? 'เปิด' : 'ปิด'}</button>
+    <div><div class="title2">🔥 ระดับความยาก Torment — ศัตรูแข็งขึ้น แต่ XP ทอง และของดรอปดีขึ้น (มีผลทันที เริ่มชั้นนี้ใหม่)</div>
+      <div class="cpgrid">${Array.from({length: (P.torMax || 0) + 1}, (_, t) => `<button class="btn mini ${(P.tor || 0) === t ? 'on' : ''}" onclick="setTor(${t})">${t ? 'T' + t : 'ปกติ'}</button>`).join('')}</div>
+      <div style="font-size:11px;color:#778;margin-top:4px">ปลดล็อกขั้นถัดไปโดยพิชิตบอสตั้งแต่ชั้น 10 ขึ้นไปในความยากสูงสุดที่ปลดแล้ว (ตอนนี้ปลดถึง T${P.torMax || 0}/10) · ดาเมจศัตรู ×${Math.pow(1.2, P.tor || 0).toFixed(1)} · HP ×${Math.pow(1.35, P.tor || 0).toFixed(1)} · ของดรอป +${2 * (P.tor || 0)} ilvl</div></div>
+    <div><div class="title2">🌀 Rift — ด่านจับเวลา 4 นาที ศัตรูหนาแน่น + บอสผู้พิทักษ์ ได้ของระดับตำนาน 2 ชิ้น (ความยากอิงชั้นสูงสุด ${P.maxFloor})</div>
+      <div class="cpgrid">${Array.from({length: Math.min(12, (P.riftBest || 0) + 1)}, (_, i) => `<button class="btn mini" onclick="startRift(${i + 1})" ${P.maxFloor < 5 ? 'disabled' : ''}>Rift ${i + 1}</button>`).join('')}</div>
+      ${P.maxFloor < 5 ? '<div style="font-size:11px;color:#a77">ต้องถึงชั้น 5 ก่อน</div>' : `<div style="font-size:11px;color:#778;margin-top:4px">Rift สูงสุดที่ผ่านแล้ว: ${P.riftBest || 0}</div>`}</div>
+    <button class="btn ${SETTINGS.sound ? 'on' : ''}" onclick="SETTINGS.sound=!SETTINGS.sound;renderPause()">เสียงเอฟเฟกต์: ${SETTINGS.sound ? 'เปิด' : 'ปิด'}</button>
+    <button class="btn ${SETTINGS.music ? 'on' : ''}" onclick="toggleMusic();renderPause()">ดนตรี: ${SETTINGS.music ? 'เปิด' : 'ปิด'}</button>
+    <button class="btn ${TOUCH.on ? 'on' : ''}" onclick="SETTINGS.touch=!TOUCH.on;detectTouch();renderPause()">โหมดสัมผัส (มือถือ): ${TOUCH.on ? 'เปิด' : 'ปิด'}</button>
     <button class="btn ${SETTINGS.autoSalvage ? 'on' : ''}" onclick="SETTINGS.autoSalvage=!SETTINGS.autoSalvage;renderPause()">ขายของธรรมดาอัตโนมัติ: ${SETTINGS.autoSalvage ? 'เปิด' : 'ปิด'}</button>
     <button class="btn" onclick="saveGame();toast('บันทึกแล้ว','#9f9');closePanel()">💾 บันทึก</button>
     <button class="btn red" onclick="toTitle()">🚪 บันทึกและกลับหน้าหลัก</button></div>`;
 }
 
 /* ---------- death / title ---------- */
+function setTor(t) { P.tor = t; closePanel(); const f = G.rift ? G.rift.ret : G.floor; startFloor(f); }
 function showDeath() { $('deadTxt').textContent = `ชั้น ${G.floor} · ${G.zone.th} — คุณจะเริ่มใหม่ที่ชั้น ${1 + 5 * Math.floor((G.floor - 1) / 5)} (ไอเทมและเลเวลยังอยู่)`; $('dead').classList.remove('hidden'); }
 function hideDeath() { $('dead').classList.add('hidden'); }
 function toTitle() { saveGame(); closePanel(); mode = 'title'; G = null; $('title').classList.remove('hidden'); $('hud').style.display = 'none'; renderTitle(); }

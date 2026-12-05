@@ -492,6 +492,36 @@ const LEG = {
   manaShield:{d:'20% ของดาเมจที่ได้รับ จะถูกหักจากมานาแทน',slots:['chest','helm','amulet'],names:['Veil of Mind','Blue Aegis','Arcane Ward']},
 };
 
+
+/* item sets (legendary-tier, green) — bonuses by equipped piece count */
+const SETS = {
+  storm: {n:'Stormcaller Regalia', th:'ชุดจอมอัสนี', pieces:{helm:'Stormcaller Visor', gloves:'Stormcaller Grips', ring:'Stormcaller Band', amulet:'Stormcaller Eye'},
+    bonus:{2:{t:'+20% ดาเมจสายฟ้า · +10% ความเร็วโจมตี', s:{e_lightning:20, aspd:10}},
+           3:{t:'+30% ดาเมจคริติคอล · โจมตีโดน 20% ปล่อย Chain Lightning', s:{critDmg:30}, leg:['chainOnHit']},
+           4:{t:'+15% ดาเมจ · คริติคอลสร้างการระเบิด · ลดคูลดาวน์ 10%', s:{dmgPct:15, cdr:10}, leg:['critBurst']}}},
+  warden: {n:'Warden’s Bulwark', th:'ชุดผู้พิทักษ์', pieces:{helm:'Warden Greathelm', chest:'Warden Bulwark', gloves:'Warden Gauntlets', boots:'Warden Greaves'},
+    bonus:{2:{t:'+20% HP สูงสุด · +60 เกราะ', s:{lifePct:20, armor:60}},
+           3:{t:'ลดดาเมจ 8% · สะท้อนดาเมจใส่ผู้โจมตี', s:{dr:8}, leg:['thorns']},
+           4:{t:'+25% HP · ฟื้น HP 6/วิ · 20% ของดาเมจหักจากมานา', s:{lifePct:25, regen:6}, leg:['manaShield']}}},
+  reaper: {n:'Reaper’s Harvest', th:'ชุดเก็บเกี่ยววิญญาณ', pieces:{weapon:'Reaper Scythe', chest:'Reaper Shroud', ring:'Reaper Signet', amulet:'Reaper Locket'},
+    bonus:{2:{t:'+20% ดาเมจ · +2% ดูดเลือด', s:{dmgPct:20, ls:2}},
+           3:{t:'ฆ่าศัตรูลดคูลดาวน์ทุกสกิล 0.4 วิ · +10% โอกาสคริ', s:{crit:10}, leg:['killCdr']},
+           4:{t:'ศัตรูที่ตายระเบิด · +25% ดาเมจ · +15% พื้นที่สกิล', s:{dmgPct:25, area:15}, leg:['killExplode']}}},
+};
+const SET_COL = '#4cff8a';
+
+/* elemental reactions — status + element combos */
+const REACTIONS = {
+  shatter:   {n:'SHATTER',      col:'#aee9ff', d:'ศัตรูที่ถูกชะลอ/แช่แข็ง โดนดาเมจกายภาพ → ดาเมจ ×1.5 แล้วน้ำแข็งแตก'},
+  superc:    {n:'SUPERCONDUCT', col:'#fff08a', d:'ศัตรูที่ถูกชะลอ โดนสายฟ้า → ดาเมจ ×1.35 และสายฟ้ากระโดดต่อ 2 ตัว'},
+  steam:     {n:'STEAM BLAST',  col:'#e8f4ff', d:'ศัตรูที่กำลังไหม้ โดนน้ำแข็ง → ดาเมจ ×1.25 ระเบิดไอน้ำรอบตัว'},
+  toxic:     {n:'TOXIC FLARE',  col:'#c8ff5a', d:'พิษ + ไฟ (หรือไหม้ + พิษ) → ระเบิดกลุ่มควันพิษ แพร่พิษใส่ศัตรูรอบๆ'},
+  decay:     {n:'NECROTIC DECAY',col:'#b070ff', d:'ศัตรูที่ติดพิษ โดนเงามืด → ดาเมจ ×1.3 และพิษแพร่ไปยังศัตรูใกล้ๆ'},
+  hemo:      {n:'HEMORRHAGE',   col:'#ff5a7a', d:'ศัตรูที่เลือดไหล โดนเงามืด/สายฟ้า → ดาเมจเลือดที่เหลือระเบิดออกทันที'},
+  judge:     {n:'JUDGMENT',     col:'#ffe9a0', d:'ศัตรูที่สตัน โดนแสงศักดิ์สิทธิ์ → ดาเมจ ×1.5 และฟื้น HP คุณ 2%'},
+  stagger:   {n:'STAGGER',      col:'#ffb070', d:'ศัตรูที่สตัน โดนกายภาพ → ดาเมจ ×1.25'},
+};
+
 /* ============ enemies & world ============ */
 const ZONES = [
   {n:'Ashen Crypt',th:'สุสานเถ้าถ่าน',bg:'#16151c',tile:'#22202b',acc:'#8f84b0',mob:['husk','imp','archer','brute']},

@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>RIFTBOUND — Browser ARPG</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -38,6 +38,7 @@
   <div id="banner"><h1></h1><p></p></div>
 </div>
 
+<div id="stickL" class="stick"><i></i></div><div id="stickR" class="stick aim"><i></i></div>
 <div id="panel" class="hidden" onmousedown="if(event.target===this)closePanel()"><div id="panelBody"></div></div>
 <div id="dead" class="hidden"><div><h1>คุณพ่ายแพ้…</h1><p id="deadTxt"></p><button class="btn big" onclick="respawn()">ฟื้นคืนชีพที่จุดเช็คพอยต์</button></div></div>
 <div id="tip" class="hidden"></div>
@@ -57,10 +58,12 @@
 </div>
 
 <script src="js/data.js"></script>
+<script src="js/balance.js"></script>
 <script src="js/items.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/game.js"></script>
 <script src="js/render.js"></script>
 <script src="js/ui.js"></script>
+<script>detectTouch();</script>
 </body>
 </html>

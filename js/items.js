@@ -3,6 +3,7 @@
 const RAR = ['normal', 'magic', 'rare', 'legendary'];
 const RAR_N = ['ธรรมดา', 'เวทมนตร์', 'หายาก', 'ตำนาน'];
 const RCOL = {normal:'#c8c8c8', magic:'#6fa8ff', rare:'#ffe14d', legendary:'#ff8a2a'};
+const itemCol = it => it.set ? SET_COL : RCOL[RAR[it.rar]];
 const PRE = ['Sturdy','Keen','Savage','Swift','Mystic','Gilded','Runed','Ancient','Fierce','Hallowed'];
 const RN1 = ['Grim','Vile','Doom','Soul','Blood','Storm','Night','Ash','Rift','Iron','Wrath','Dread'];
 const RN2 = {weapon:['Edge','Fang','Reaper','Song','Bane'], helm:['Visage','Crown','Brow'], chest:['Shell','Ward','Bulwark','Husk'],
@@ -40,12 +41,17 @@ function genItem(ilvl, o = {}) {
   const cls = CLASSES[P.cls];
   const rar = o.rarity != null ? o.rarity : rollRarity(o.mf != null ? o.mf : (P.s ? P.s.mf : 0), o.boost || 1, o.min || 0);
   let slot = o.slot || pickWeighted(['weapon','helm','chest','gloves','boots','ring','amulet'], s => s === 'weapon' ? 1.6 : 1);
-  let leg = null;
+  let leg = null, setId = null;
   if (rar === 3) {
-    const keys = Object.keys(LEG);
-    leg = o.leg || pick(keys.filter(k => LEG[k].slots.includes(slot)) );
-    if (!leg) { leg = pick(keys); slot = pick(LEG[leg].slots); }
-    if (!LEG[leg].slots.includes(slot)) slot = pick(LEG[leg].slots);
+    const sets = Object.keys(SETS).filter(k => !o.slot || SETS[k].pieces[o.slot]);
+    if (!o.leg && !o.noSet && sets.length && Math.random() < .4) {
+      setId = pick(sets); slot = o.slot || pick(Object.keys(SETS[setId].pieces));
+    } else {
+      const keys = Object.keys(LEG);
+      leg = o.leg || pick(keys.filter(k => LEG[k].slots.includes(slot)) );
+      if (!leg) { leg = pick(keys); slot = pick(LEG[leg].slots); }
+      if (!LEG[leg].slots.includes(slot)) slot = pick(LEG[leg].slots);
+    }
   }
   const rm = [1, 1.08, 1.2, 1.4][rar];
   let base = 0;
@@ -66,8 +72,8 @@ function genItem(ilvl, o = {}) {
   if (rar === 0) name = bname;
   else if (rar === 1) name = pick(PRE) + ' ' + bname;
   else if (rar === 2) name = pick(RN1) + ' ' + pick(RN2[slot]);
-  else name = pick(LEG[leg].names);
-  return {id: uid(), slot, rar, ilvl, name, bname, base, aff, leg, rr: 0, lock: false,
+  else name = setId ? SETS[setId].pieces[slot] : pick(LEG[leg].names);
+  return {id: uid(), slot, rar, ilvl, name, bname, base, aff, leg, set: setId, rr: 0, lock: false,
     icon: slot === 'weapon' ? cls.wicon : SLOT_ICON[slot]};
 }
 function itemValue(it) { return Math.round(it.ilvl * [2, 6, 18, 70][it.rar]); }
@@ -108,6 +114,15 @@ function recalc() {
     for (const a of it.aff) applyAff(s, a.k, a.v);
     if (it.leg) s.leg[it.leg] = true;
   }
+  // set bonuses
+  const sc = {};
+  for (const sl of SLOTS) { const it = P.eq[sl]; if (it && it.set) sc[it.set] = (sc[it.set] || 0) + 1; }
+  P.setCount = sc;
+  for (const sid in sc) for (const n of [2, 3, 4]) if (sc[sid] >= n) {
+    const b = SETS[sid].bonus[n];
+    for (const k in (b.s || {})) applyAff(s, k, b.s[k]);
+    for (const l of (b.leg || [])) s.leg[l] = true;
+  }
   for (const p of passivesFor(P.cls)) { const r = P.pass[p.id] || 0; if (r) p.f(s, r); }
   if (s.leg.bigArea) s.area += 35;
   if (s.leg.extraProj) s.xproj = 1; else s.xproj = 0;
@@ -132,5 +147,7 @@ function recalc() {
   P.mana = Math.min(P.mana, P.maxMana);
 }
 function skillRank(id) { const r = P.skills[id] || 0; return r ? r + P.s.allSkills : 0; }
+// skill points: 1/level up to 20, 2/level from 21 (+1 per first boss kill, tracked in P.bossClaimed)
+function ptsForLevel(l) { return Math.max(0, Math.min(l, 20) - 1) + 2 * Math.max(0, l - 20); }
 function xpNeed(l) { return Math.round(40 * Math.pow(l, 1.6)); }
 const MAX_LVL = 50;
