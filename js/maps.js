@@ -147,42 +147,27 @@ function joinRegions(t, W, H, rng) {      // keep the biggest cave, tunnel other
     carveL(t, W, H, a % W, (a / W) | 0, best % W, (best / W) | 0, 3, rng);
   }
 }
-function genCave(W, H, rng, o) { const t = caCave(W, H, rng, o.fill || .46, o.iter || 4); joinRegions(t, W, H, rng); return t; }
-
-function genRooms(W, H, rng, o) {
-  const t = new Uint8Array(W * H).fill(1), rooms = [], want = o.rooms || 28;
-  for (let a = 0; a < 900 && rooms.length < want; a++) {
-    const w = 9 + ((rng() * 14) | 0), h = 8 + ((rng() * 9) | 0), x = 5 + ((rng() * (W - w - 10)) | 0), y = 5 + ((rng() * (H - h - 10)) | 0);
-    if (rooms.some(r => x < r.x + r.w + 4 && x + w + 4 > r.x && y < r.y + r.h + 4 && y + h + 4 > r.y)) continue;
-    rooms.push({x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1)}); carveRect(t, W, H, x, y, w, h);
+/* open fields: wide floor with scattered obstacles (no rooms / corridors) */
+function openBase(W, H, rng) {
+  const t = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = Math.min(x, y, W - 1 - x, H - 1 - y), rim = 4 + Math.sin(x / 6.3) * 1.6 + Math.cos(y / 5.1) * 1.6 + rng() * 1.4;
+    t[y * W + x] = d < rim ? 1 : 0;
   }
-  const done = [rooms[0]], rest = rooms.slice(1);
-  while (rest.length) {   // join each room to the nearest already-joined one
-    let bi = 0, bj = 0, bd = 1e9;
-    rest.forEach((r, i) => done.forEach((d, j) => { const dd = Math.hypot(r.cx - d.cx, r.cy - d.cy); if (dd < bd) { bd = dd; bi = i; bj = j; } }));
-    carveL(t, W, H, rest[bi].cx, rest[bi].cy, done[bj].cx, done[bj].cy, 3, rng); done.push(rest.splice(bi, 1)[0]);
-  }
-  for (let k = 0; k < rooms.length * .35; k++) { const a = rooms[(rng() * rooms.length) | 0], b = rooms[(rng() * rooms.length) | 0]; carveL(t, W, H, a.cx, a.cy, b.cx, b.cy, 3, rng); }
-  if (o.pillars) for (const r of rooms) if (r.w > 12 && r.h > 10) for (let y = r.y + 3; y < r.y + r.h - 3; y += 4) for (let x = r.x + 3; x < r.x + r.w - 3; x += 5) carveRect(t, W, H, x, y, 2, 2, 1);
   return t;
 }
-
-function genMaze(W, H, rng) {
-  const P = 5, cw = ((W - 6) / P) | 0, ch = ((H - 6) / P) | 0, t = new Uint8Array(W * H).fill(1);
-  const ox = (W - cw * P) >> 1, oy = (H - ch * P) >> 1, seen = new Uint8Array(cw * ch);
-  const cell = (cx, cy) => carveRect(t, W, H, ox + cx * P, oy + cy * P, 3, 3);
-  const link = (ax, ay, bx, by) => carveRect(t, W, H, ox + Math.min(ax, bx) * P, oy + Math.min(ay, by) * P, (Math.abs(ax - bx) ? P + 3 : 3), (Math.abs(ay - by) ? P + 3 : 3));
-  const st = [[(rng() * cw) | 0, (rng() * ch) | 0]]; seen[st[0][1] * cw + st[0][0]] = 1; cell(st[0][0], st[0][1]);
-  while (st.length) {
-    const [x, y] = st[st.length - 1], nb = [];
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < cw && ny < ch && !seen[ny * cw + nx]) nb.push([nx, ny]); }
-    if (!nb.length) { st.pop(); continue; }
-    const [nx, ny] = nb[(rng() * nb.length) | 0]; seen[ny * cw + nx] = 1; cell(nx, ny); link(x, y, nx, ny); st.push([nx, ny]);
+function scatter(t, W, H, rng, style, dens) {
+  const area = (W - 16) * (H - 16), n = Math.round(area * dens / ({blob: 22, rect: 30, seg: 26}[style]));
+  for (let i = 0; i < n; i++) {
+    const x = 9 + rng() * (W - 18), y = 9 + rng() * (H - 18);
+    if (style === 'blob') { const r = 1.4 + rng() * 2.8; carveDisc(t, W, H, x, y, r, 1); if (rng() < .5) carveDisc(t, W, H, x + (rng() - .5) * r * 2, y + (rng() - .5) * r * 2, r * .7, 1); }
+    else if (style === 'rect') { const w = 3 + ((rng() * 6) | 0), h = 3 + ((rng() * 4) | 0); carveRect(t, W, H, x | 0, y | 0, w, h, 1); if (rng() < .35) carveRect(t, W, H, (x | 0) + 1, (y | 0) + 1, w - 2, h - 2, 0); }
+    else { const L = 5 + rng() * 9, a = rng() < .5 ? 0 : Math.PI / 2; carveLine(t, W, H, x, y, x + Math.cos(a) * L, y + Math.sin(a) * L, 1.8, 1); }
   }
-  for (let i = 0; i < cw * ch * .12; i++) { const x = (rng() * (cw - 1)) | 0, y = (rng() * (ch - 1)) | 0; if (rng() < .5) link(x, y, x + 1, y); else link(x, y, x, y + 1); }
-  for (let i = 0; i < cw * ch * .06; i++) { const x = 1 + ((rng() * (cw - 3)) | 0), y = 1 + ((rng() * (ch - 3)) | 0); carveRect(t, W, H, ox + x * P, oy + y * P, 3 + P, 3 + P); }   // dens
-  return t;
 }
+function genCave(W, H, rng, o) { const t = openBase(W, H, rng); scatter(t, W, H, rng, 'blob', o.dens || .1); return t; }
+function genRooms(W, H, rng, o) { const t = openBase(W, H, rng); scatter(t, W, H, rng, 'rect', o.dens || .09); return t; }
+function genMaze(W, H, rng) { const t = openBase(W, H, rng); scatter(t, W, H, rng, 'seg', .1); scatter(t, W, H, rng, 'blob', .03); return t; }
 
 function riverPath(W, H, rng, k, n) {
   const pts = [], vert = rng() < .5, ph = rng() * 6, amp = 8 + rng() * 10, base = (k + 1) / (n + 1);
@@ -191,10 +176,10 @@ function riverPath(W, H, rng, k, n) {
   return pts;
 }
 function genRivers(W, H, rng, o) {
-  const t = caCave(W, H, rng, .42, 4); joinRegions(t, W, H, rng);
+  const t = openBase(W, H, rng); scatter(t, W, H, rng, 'blob', .05);
   const n = o.rivers || 2, paths = [];
   for (let k = 0; k < n; k++) {
-    const p = riverPath(W, H, rng, k, n), wd = 3 + ((rng() * 2) | 0); paths.push([p, wd]);
+    const p = riverPath(W, H, rng, k, n), wd = 4 + ((rng() * 2) | 0); paths.push([p, wd]);
     for (const [x, y] of p) carveDisc(t, W, H, x, y, wd, T_LIQ);
   }
   for (const [p, wd] of paths) {          // three bridges per river
@@ -203,7 +188,7 @@ function genRivers(W, H, rng, o) {
       const ang = Math.atan2(y2 - y, x2 - x) + Math.PI / 2, nx = Math.cos(ang), ny = Math.sin(ang), L = wd + 7;
       for (let s = -L; s <= L; s += .5) {
         const bx = Math.round(x + nx * s), by = Math.round(y + ny * s);
-        for (let w = -1; w <= 1; w++) { const xx = Math.round(bx - ny * w), yy = Math.round(by + nx * w); if (xx < 3 || yy < 3 || xx >= W - 3 || yy >= H - 3) continue; const c = yy * W + xx; t[c] = t[c] === T_LIQ ? T_BRIDGE : (Math.abs(s) > wd + 1 ? T_FLOOR : t[c]); }
+        for (let w = -3; w <= 3; w++) { const xx = Math.round(bx - ny * w), yy = Math.round(by + nx * w); if (xx < 3 || yy < 3 || xx >= W - 3 || yy >= H - 3) continue; const c = yy * W + xx; t[c] = t[c] === T_LIQ ? T_BRIDGE : (Math.abs(s) > wd + 1 ? T_FLOOR : t[c]); }
       }
     }
   }
@@ -215,7 +200,7 @@ function genIslands(W, H, rng, o) {
   for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) { const d = Math.min(x - 3, y - 3, W - 4 - x, H - 4 - y); if (d < 7 + Math.sin(x / 5) * 2 + Math.cos(y / 6) * 2) t[y * W + x] = 0; }   // shore
   const isl = [];
   for (let a = 0; a < 400 && isl.length < (o.isl || 10); a++) {
-    const r = 9 + rng() * 11, x = 18 + rng() * (W - 36), y = 18 + rng() * (H - 36);
+    const r = 12 + rng() * 12, x = 18 + rng() * (W - 36), y = 18 + rng() * (H - 36);
     if (isl.some(q => Math.hypot(q.x - x, q.y - y) < q.r + r + 8)) continue;
     isl.push({x, y, r});
     for (let j = -r - 3; j <= r + 3; j++) for (let i = -r - 3; i <= r + 3; i++) {
@@ -228,20 +213,20 @@ function genIslands(W, H, rng, o) {
   while (rest.length) {
     let bi = 0, bj = 0, bd = 1e9;
     rest.forEach((r, i) => con.forEach((d, j) => { const dd = Math.hypot(r.x - d.x, r.y - d.y); if (dd < bd) { bd = dd; bi = i; bj = j; } }));
-    carveLine(t, W, H, rest[bi].x, rest[bi].y, con[bj].x, con[bj].y, 3, T_BRIDGE, [T_LIQ]); con.push(rest.splice(bi, 1)[0]);
+    carveLine(t, W, H, rest[bi].x, rest[bi].y, con[bj].x, con[bj].y, 6, T_BRIDGE, [T_LIQ]); con.push(rest.splice(bi, 1)[0]);
   }
-  for (let k = 0; k < isl.length * .5; k++) { const a = nodes[(rng() * nodes.length) | 0], b = nodes[(rng() * nodes.length) | 0]; carveLine(t, W, H, a.x, a.y, b.x, b.y, 3, T_BRIDGE, [T_LIQ]); }
+  for (let k = 0; k < isl.length * .5; k++) { const a = nodes[(rng() * nodes.length) | 0], b = nodes[(rng() * nodes.length) | 0]; carveLine(t, W, H, a.x, a.y, b.x, b.y, 6, T_BRIDGE, [T_LIQ]); }
   return t;
 }
 function genArena(W, H, rng, o, info) {
-  const t = new Uint8Array(W * H).fill(1), cx = W >> 1, cy = H >> 1, R = 25;
+  const t = new Uint8Array(W * H).fill(1), cx = W >> 1, cy = H >> 1, R = 30;
   carveDisc(t, W, H, cx, cy, R, 0);
   for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + .2; carveDisc(t, W, H, cx + Math.cos(a) * 15, cy + Math.sin(a) * 15, 1.8, 1); }
   const ch = [];
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * TAU + rng() * .2, d = 44 + rng() * 6, x = cx + Math.cos(a) * d * (W / H > 1.3 ? 1.25 : 1), y = cy + Math.sin(a) * d;
     const px = clamp(Math.round(x), 14, W - 15), py = clamp(Math.round(y), 14, H - 15); ch.push({x: px, y: py});
-    carveDisc(t, W, H, px, py, 9 + rng() * 3, 0); carveLine(t, W, H, cx, cy, px, py, 5, 0);
+    carveDisc(t, W, H, px, py, 15 + rng() * 4, 0); carveLine(t, W, H, cx, cy, px, py, 11, 0);
     for (let k = 0; k < 3; k++) carveDisc(t, W, H, px + rng() * 8 - 4, py + rng() * 8 - 4, 1.3, 1);
   }
   info.chambers = ch; info.center = {x: cx, y: cy};
@@ -281,7 +266,7 @@ function planSpawns(M, def) {
   const {t, W, H, dist: d, rng} = M, cands = [];
   for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 4; x++) if (t[y * W + x] === 0 && d[y * W + x] >= 22 && clearAt(t, W, H, x, y, 1)) cands.push(y * W + x);
   for (let i = cands.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0, tmp = cands[i]; cands[i] = cands[j]; cands[j] = tmp; }
-  const target = Math.round(M.floors / def.dens * 1.5), cell = new Set(), groups = [], sp = 9;
+  const target = Math.min(150, Math.round(M.floors / def.dens * 1.1)), cell = new Set(), groups = [], sp = 9;
   for (const c of cands) {
     const x = c % W, y = (c / W) | 0, k = ((x / sp) | 0) + ',' + ((y / sp) | 0);
     if (cell.has(k)) continue; cell.add(k); groups.push({tx: x, ty: y});
