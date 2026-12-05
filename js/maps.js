@@ -266,7 +266,7 @@ function planSpawns(M, def) {
   const {t, W, H, dist: d, rng} = M, cands = [];
   for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 4; x++) if (t[y * W + x] === 0 && d[y * W + x] >= 22 && clearAt(t, W, H, x, y, 1)) cands.push(y * W + x);
   for (let i = cands.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0, tmp = cands[i]; cands[i] = cands[j]; cands[j] = tmp; }
-  const target = Math.min(150, Math.round(M.floors / def.dens * 1.1)), cell = new Set(), groups = [], sp = 9;
+  const target = Math.min(70, Math.round(M.floors / def.dens * 0.5)), cell = new Set(), groups = [], sp = 9;
   for (const c of cands) {
     const x = c % W, y = (c / W) | 0, k = ((x / sp) | 0) + ',' + ((y / sp) | 0);
     if (cell.has(k)) continue; cell.add(k); groups.push({tx: x, ty: y});
