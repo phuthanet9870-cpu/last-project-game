@@ -1,6 +1,13 @@
 import {DurableObject} from 'cloudflare:workers';
 import L from './limits.js';
 import {validateChar, baseChar} from './validate.js';
+import ASSETS from './assets.js';
+
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+function serveAsset(p) {
+  const f = ASSETS[p === '/' ? '/index.html' : p]; if (!f) return new Response('not found', {status: 404});
+  return new Response(b64(f.d), {headers: {'content-type': f.t, 'cache-control': 'no-cache'}});
+}
 
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -106,7 +113,7 @@ async function auth(req, env, url, b) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
-    if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (!p.startsWith('/api/')) return serveAsset(p);
     if (p === '/api/ping') return json({ok: true, riftbound: 1, secret: !!env.SESSION_SECRET});
     if (!env.SESSION_SECRET) return json({error: 'server not configured (SESSION_SECRET)'}, 500);
     if (p === '/api/ws') {
