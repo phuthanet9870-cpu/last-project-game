@@ -72,6 +72,7 @@ function startMap(id) {
   setTiles(G, M.t, M.W, M.H, def.region, def.seed, 'm' + id);
   M.mini = M.mini || buildTileMini(); G.mini = M.mini;
   G.pads = mapPads(M, def).map(p => Object.assign({}, p, {x: tc(p.tx), y: tc(p.ty), r: 44}));
+  G.safe = [{x: tc(M.start.x), y: tc(M.start.y), r: SAFE_R * TS}, {x: tc(M.end.x), y: tc(M.end.y), r: SAFE_R * TS}];
   placePlayer(M.start.x, M.start.y);
   P.lastMap = id;
   // monster groups

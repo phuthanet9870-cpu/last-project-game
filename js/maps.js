@@ -79,6 +79,7 @@ const MAP_ROWS = [
   [25, 'The Hollow Heart',      'หัวใจแห่งความกลวง',     'spore', 'arena',   150, 120, 3525, 50, ['bog_brute', 'toxic_hexer', 'sporeling'],        {},                               230, 'hollow2'],
 ];
 const MAPS = MAP_ROWS.map(r => ({id: r[0], n: r[1], th: r[2], region: r[3], gen: r[4], W: r[5], H: r[6], seed: r[7], f: r[8], mobs: r[9], o: r[10], dens: r[11], boss: r[12] || null}));
+const SAFE_R = 15;     // tiles: monster-free circle around the warp pads
 const mapLv = m => clamp(Math.round(m.f), 1, 50);
 
 /* ---------- grid helpers ---------- */
@@ -264,7 +265,7 @@ function buildMapData(def) {
 /* spawn groups, portal / shrine / chest points */
 function planSpawns(M, def) {
   const {t, W, H, dist: d, rng} = M, cands = [];
-  for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 4; x++) if (t[y * W + x] === 0 && d[y * W + x] >= 22 && clearAt(t, W, H, x, y, 1)) cands.push(y * W + x);
+  for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 4; x++) if (t[y * W + x] === 0 && d[y * W + x] >= 22 && Math.hypot(x - M.start.x, y - M.start.y) > SAFE_R + 7 && Math.hypot(x - M.end.x, y - M.end.y) > SAFE_R + 7 && clearAt(t, W, H, x, y, 1)) cands.push(y * W + x);
   for (let i = cands.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0, tmp = cands[i]; cands[i] = cands[j]; cands[j] = tmp; }
   const target = Math.min(130, Math.round(M.floors / def.dens * 0.9)), groups = [];
   let minD = Math.max(6, Math.sqrt(M.floors / target) * .95);     // even (blue-noise) spread over the whole map
