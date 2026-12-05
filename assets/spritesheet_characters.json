@@ -1,0 +1,302 @@
+{
+ "cell": 40,
+ "frames": {
+  "class_warrior_idle": {
+   "x": 0,
+   "y": 0,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_warrior_walk": {
+   "x": 40,
+   "y": 0,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_ranger_idle": {
+   "x": 80,
+   "y": 0,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_ranger_walk": {
+   "x": 120,
+   "y": 0,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_mage_idle": {
+   "x": 160,
+   "y": 0,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_mage_walk": {
+   "x": 200,
+   "y": 0,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_necro_idle": {
+   "x": 240,
+   "y": 0,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_necro_walk": {
+   "x": 280,
+   "y": 0,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_paladin_idle": {
+   "x": 0,
+   "y": 40,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_paladin_walk": {
+   "x": 40,
+   "y": 40,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_assassin_idle": {
+   "x": 80,
+   "y": 40,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "class_assassin_walk": {
+   "x": 120,
+   "y": 40,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "husk_idle": {
+   "x": 160,
+   "y": 40,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "husk_walk": {
+   "x": 200,
+   "y": 40,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "archer_idle": {
+   "x": 240,
+   "y": 40,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "archer_walk": {
+   "x": 280,
+   "y": 40,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "hexer_idle": {
+   "x": 0,
+   "y": 80,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "hexer_walk": {
+   "x": 40,
+   "y": 80,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "imp": {
+   "x": 80,
+   "y": 80,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    12,
+    12
+   ],
+   "oversize": false
+  },
+  "brute": {
+   "x": 120,
+   "y": 80,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    18,
+    18
+   ],
+   "oversize": false
+  },
+  "bloat": {
+   "x": 160,
+   "y": 80,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    13
+   ],
+   "oversize": false
+  },
+  "skel_idle": {
+   "x": 200,
+   "y": 80,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "skel_walk": {
+   "x": 240,
+   "y": 80,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    14,
+    18
+   ],
+   "oversize": false
+  },
+  "golem": {
+   "x": 280,
+   "y": 80,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    18,
+    18
+   ],
+   "oversize": false
+  },
+  "gorrak": {
+   "x": 0,
+   "y": 120,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    26,
+    23
+   ],
+   "oversize": false
+  },
+  "vessa": {
+   "x": 40,
+   "y": 120,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    16,
+    18
+   ],
+   "oversize": false
+  },
+  "hollow": {
+   "x": 80,
+   "y": 120,
+   "w": 40,
+   "h": 40,
+   "sprite": [
+    18,
+    19
+   ],
+   "oversize": false
+  }
+ }
+}

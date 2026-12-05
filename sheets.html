@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><title>RIFTBOUND — Sprite Sheets</title>
+<style>
+body{background:#14121c;color:#ddd;font-family:'Segoe UI',sans-serif;margin:20px}
+h2{color:#ffd98a} canvas{image-rendering:pixelated;background:#2a2638;border:1px solid #555;display:block;margin:8px 0 18px}
+.row{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start} small{color:#889}
+.anim{display:flex;gap:6px;flex-wrap:wrap} .anim canvas{margin:0;background:#1d1a28}
+</style></head><body>
+<h1>RIFTBOUND — Sprite Sheets</h1>
+<small>สร้างจากโค้ด (js/sprites.js) · 1 พิกเซลศิลป์ = 3 พิกเซลในเกม · ไฟล์ PNG อยู่ใน /assets</small>
+<h2>ตัวละคร / ศัตรู / บอส</h2><div class="row"><div><canvas id="chars"></canvas></div><div><b>Preview (เดิน)</b><div class="anim" id="anim"></div></div></div>
+<h2>เอฟเฟกต์ (9 แบบ × 6 เฟรม)</h2><div class="row"><div><canvas id="fxs"></canvas></div><div><b>Preview (วนลูป)</b><div class="anim" id="fxanim"></div></div></div>
+<script src="js/data.js"></script><script src="js/sprites.js"></script>
+<script>
+const S=4;
+function show(id,res){const c=document.getElementById(id);c.width=res.canvas.width;c.height=res.canvas.height;c.style.width=c.width*S+'px';c.style.height=c.height*S+'px';c.getContext('2d').drawImage(res.canvas,0,0);}
+const ch=buildCharacterSheet(), fx=buildEffectsSheet();
+show('chars',ch); show('fxs',fx); window.SHEETS={ch,fx};
+const anim=document.getElementById('anim'), fxanim=document.getElementById('fxanim'), list=[];
+for(const k of Object.keys(CPAL)){const set=classSprite(k);const c=document.createElement('canvas');c.width=set.w;c.height=set.h;c.style.width=set.w*6+'px';c.style.height=set.h*6+'px';anim.appendChild(c);list.push([c,set]);}
+for(const k of ['husk','archer','hexer','skel']){const set=monsterSprite(k,'#8f84b0');const c=document.createElement('canvas');c.width=set.w;c.height=set.h;c.style.width=set.w*6+'px';c.style.height=set.h*6+'px';anim.appendChild(c);list.push([c,set]);}
+const FX=getFx(), fl=[];
+for(const n of Object.keys(FX)){const c=document.createElement('canvas');c.width=c.height=FX_S;c.style.width=c.style.height=FX_S*4+'px';fxanim.appendChild(c);fl.push([c,FX[n]]);}
+let t=0;setInterval(()=>{t++;for(const [c,s] of list){const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);x.drawImage(s.fr[(t>>1)%s.fr.length].c,0,0);}
+for(const [c,f] of fl){const x=c.getContext('2d');x.clearRect(0,0,32,32);x.drawImage(f[t%f.length],0,0);}},130);
+</script></body></html>

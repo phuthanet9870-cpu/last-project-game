@@ -1,0 +1,18 @@
+{
+ "frame": [
+  32,
+  32
+ ],
+ "frames": 6,
+ "rows": {
+  "hit": 0,
+  "slash": 1,
+  "fire": 2,
+  "ice": 3,
+  "lightning": 4,
+  "heal": 5,
+  "holy": 6,
+  "poison": 7,
+  "shadow": 8
+ }
+}
