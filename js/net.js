@@ -114,7 +114,7 @@ function netMsg(m) {
   else if (m.t === 'chest') { if (netSim() && Number.isFinite(m.x) && Number.isFinite(m.y) && m.x > 0 && m.y > 0 && m.x < G.w && m.y < G.h) ambush(m.x, m.y); }
   else if (m.t === 'join') netAdd(m);
   else if (m.t === 'leave') NET.others.delete(m.i);
-  else if (m.t === 'p') { const o = NET.others.get(m.i); if (o) { o.tx = m.x; o.ty = m.y; o.f = m.f; o.a = m.a; o.dd = m.d; } }
+  else if (m.t === 'p') { const o = NET.others.get(m.i); if (o) { const nw = performance.now(), g2 = (nw - (o.pt || 0)) / 1000; if (o.pt && g2 > .04 && g2 < .6) { o.vx = (m.x - o.tx) / g2; o.vy = (m.y - o.ty) / g2; const sp = Math.hypot(o.vx, o.vy); if (sp > 900) { o.vx *= 900 / sp; o.vy *= 900 / sp; } } else o.vx = o.vy = 0; o.pt = nw; o.tx = m.x; o.ty = m.y; o.f = m.f; o.a = m.a; o.dd = m.d; } }
   else if (m.t === 'k') { const o = NET.others.get(m.i); if (o) { o.kt = Date.now(); o.ka = m.a; try { netGhost(o, m); } catch (e) {} } }
   else if (m.t === 'c') { chatLine(m.n, m.m, m.i === NET.myId); const o = NET.others.get(m.i); if (o) { o.bub = m.m; o.bt = Date.now(); } }
 }
@@ -195,8 +195,8 @@ document.addEventListener('keydown', e => {
 
 /* ---------- drawing other players (called from render.js) ---------- */
 function drawOther(o) {
-  const c = lx; o.tx += (o.tx - o.tx) * .3; o.ty += (o.ty - o.ty) * .3;
-  const {x, y} = o, r = 13, fy = y + r * .75, set = classSprite(o.cls), moving = Math.hypot(o.tx - o.tx, o.ty - o.ty) > 4, ph = Math.floor(G.t * 9) % 2, dir = Math.cos(o.f) >= 0 ? 1 : -1;
+  const c = lx, ex = Math.min(.25, (performance.now() - (o.pt || 0)) / 1000), gx = o.tx + (o.vx || 0) * ex, gy = o.ty + (o.vy || 0) * ex; o.x += (gx - o.x) * .3; o.y += (gy - o.y) * .3;
+  const {x, y} = o, r = 13, fy = y + r * .75, set = classSprite(o.cls), moving = Math.hypot(o.tx - o.x, o.ty - o.y) > 4, ph = Math.floor(G.t * 9) % 2, dir = Math.cos(o.f) >= 0 ? 1 : -1;
   c.fillStyle = 'rgba(0,0,0,.45)'; ell(c, x, fy, r * 1.1, r * .45); c.fill();
   c.strokeStyle = '#6fd0ff'; c.globalAlpha = .55; c.lineWidth = 3; ell(c, x, fy, r + 7, (r + 7) * .45); c.stroke(); c.globalAlpha = 1;
   const yoff = moving && ph ? -PS : 0, wa = o.a ? o.f : (dir > 0 ? -.9 : Math.PI + .9);
@@ -313,14 +313,16 @@ function netApplyEp(m) {
   if (!NET.guest || !G || !G.emap) return;
   for (const a of m.e || []) {
     const e = G.emap.get(a[0]); if (!e || e.dead || !e.puppet) continue;
-    const fl = a[6]; e.tx = a[1]; e.ty = a[2]; e.hp = a[3]; e.shield = a[4]; e.face = a[5]; e.atk = fl & 1 ? .3 : 0; e.seen = G.t;
+    const fl = a[6], gap = G.t - (e.seen || 0); if (gap > .04 && gap < .6 && e.seen) { e.vx = (a[1] - e.tx) / gap; e.vy = (a[2] - e.ty) / gap; const sp = Math.hypot(e.vx, e.vy); if (sp > 700) { e.vx *= 700 / sp; e.vy *= 700 / sp; } } else if (gap >= .6) e.vx = e.vy = 0; e.ex = 0; e.tx = a[1]; e.ty = a[2]; e.hp = a[3]; e.shield = a[4]; e.face = a[5]; e.atk = fl & 1 ? .3 : 0; e.seen = G.t;
     const st = {}; for (const [k, b] of ST_BITS) if (fl & b) st[k] = k === 'vuln' ? {t: 1, m: 1.25} : {t: 1, dps: 0, n: 1}; e.st = st;
     if (e.boss) { e.sleep = !!(fl & 256); if (!e.sleep) G.bossE = e; else if (G.bossE === e) G.bossE = null; }
   }
   if (m.tor != null) G.tor = Math.min(m.tor | 0, P.torMax || 0);
 }
 function puppetTick(e, dt) {
-  const k = Math.min(1, dt * 14); e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k;
+  // dead-reckon along the last observed velocity (for up to .3 s) so motion stays smooth between updates
+  let ax = e.tx, ay = e.ty; if (e.vx || e.vy) { e.ex = Math.min(.3, (e.ex || 0) + dt); ax += e.vx * e.ex; ay += e.vy * e.ex; }
+  const k = Math.min(1, dt * 12); e.x += (ax - e.x) * k; e.y += (ay - e.y) * k;
   e.hitT = Math.max(0, e.hitT - dt);
 }
 function netApplyFx(f) {

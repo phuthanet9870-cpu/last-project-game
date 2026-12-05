@@ -104,6 +104,11 @@ function drawSpr(c, set, x, fy, o = {}) {
   const fr = set.fr[(o.frame || 0) % set.fr.length], sc = o.sc || 1;
   const w = fr.w * PS * sc, h = fr.h * PS * sc;
   const px = Math.round(x / PS) * PS, py = Math.round(fy / PS) * PS;
+  if (!o.flip && o.alpha == null && !o.glow) {            // fast path: no state save/restore (hot loop)
+    c.drawImage(o.flash ? fr.flash : fr.c, px - w / 2, py - h, w, h);
+    if (o.tint) { const ga = c.globalAlpha; c.globalAlpha = ga * (o.tintA || .45); c.drawImage(tintOf(fr, o.tint), px - w / 2, py - h, w, h); c.globalAlpha = ga; }
+    return h;
+  }
   c.save(); c.translate(px, py);
   if (o.flip) c.scale(-1, 1);
   if (o.alpha != null) c.globalAlpha = o.alpha;

@@ -134,6 +134,18 @@ function drawPlayer() {
   if (!behind) drawWeapon(c, P.cls, hx, hy, wa);
   if (P.dash) { c.globalAlpha = .35; drawSpr(c, set, x - Math.cos(P.dash.a) * 22, fy - Math.sin(P.dash.a) * 22, {alpha: .3, tint: CLASSES[P.cls].col, tintA: .8}); c.globalAlpha = 1; }
 }
+/* outlined text is slow to rasterise every frame: draw each distinct string once to a small cached canvas */
+const TXC = new Map();
+function txSpr(t, font, fill, stroke, lw) {
+  const k = font + '|' + fill + '|' + stroke + '|' + lw + '|' + t; let s = TXC.get(k); if (s) return s;
+  if (TXC.size > 700) TXC.clear();
+  const px = +(font.match(/(\d+(?:\.\d+)?)px/) || [0, 12])[1], m = document.createElement('canvas').getContext('2d'); m.font = font;
+  const w = Math.ceil(m.measureText(t).width + lw * 2 + 6), h = Math.ceil(px * 1.6 + lw * 2 + 4), cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h;
+  const g = cv2.getContext('2d'); g.font = font; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = lw; g.strokeStyle = stroke; g.fillStyle = fill;
+  g.strokeText(t, w / 2, h * .72); g.fillText(t, w / 2, h * .72);
+  return Object.assign(cv2, {ax: w / 2, ay: h * .72}), TXC.set(k, cv2), cv2;
+}
+function drawTx(c, t, x, y, font, fill, stroke, lw) { const s = txSpr(t, font, fill, stroke, lw); c.drawImage(s, Math.round(x - s.ax), Math.round(y - s.ay)); }
 function drawMinion(m) {
   const c = lx, {x, y, r} = m, fy = y + r * .75, ec = ELEM[m.el] ? ELEM[m.el].c : '#b070ff';
   c.fillStyle = 'rgba(0,0,0,.4)'; ell(c, x, fy, r * 1.05, r * .42); c.fill();
@@ -300,20 +312,15 @@ function render() {
   // ---- crisp overlays ----
   const FONT = "'Press Start 2P','Sarabun','Segoe UI',sans-serif";
   c.textAlign = 'center'; c.lineJoin = 'round';
-  for (const l of LABELS) {
-    c.font = `bold ${l.rar === 3 ? 13 : 11}px 'Segoe UI','Sarabun',sans-serif`; c.lineWidth = 3; c.strokeStyle = '#000'; c.fillStyle = l.col;
-    c.strokeText(l.t, l.x + ox, l.y + oy); c.fillText(l.t, l.x + ox, l.y + oy);
-  }
+  for (const l of LABELS) drawTx(c, l.t, l.x + ox, l.y + oy, `bold ${l.rar === 3 ? 13 : 11}px 'Segoe UI','Sarabun',sans-serif`, l.col, '#000', 3);
   for (const t of G.texts) {
     const life = t.t / .9, crit = t.size >= 20, pop = crit ? 1 + Math.max(0, .35 - t.t) * 3.2 : 1 + Math.max(0, .12 - t.t) * 2;
-    const fs = (crit ? t.size * .95 : t.size * .62) * pop;
-    c.save(); c.globalAlpha = Math.min(1, (1 - life) * 2.4); c.translate(t.x + ox, t.y + oy);
-    if (crit) c.rotate(Math.sin(t.t * 30) * .06 * (1 - life));
-    c.font = `${Math.max(7, fs)}px ${/^[0-9.,kM!+\-%g]+$/.test(t.s) || /^\+?[0-9]/.test(t.s) ? FONT : "bold 14px 'Sarabun',sans-serif"}`;
-    if (!/^[0-9.,kM!+\-%g]+$/.test(t.s) && !/^\+?[0-9]/.test(t.s)) c.font = `bold ${t.size}px 'Segoe UI','Sarabun',sans-serif`;
-    c.lineWidth = crit ? 6 : 4; c.strokeStyle = crit ? '#7a1010' : '#000'; c.strokeText(t.s, 0, 0);
-    c.fillStyle = t.col; c.fillText(t.s, 0, 0); if (crit) { c.fillStyle = '#fff6c0'; c.globalAlpha *= .55; c.fillText(t.s, 0, -2); }
-    c.restore();
+    const fs = Math.round(Math.max(7, (crit ? t.size * .95 : t.size * .62) * pop) / 2) * 2, num = /^[0-9.,kM!+\-%g]+$/.test(t.s) || /^\+?[0-9]/.test(t.s);
+    const font = num ? `${fs}px ${FONT}` : `bold ${t.size}px 'Segoe UI','Sarabun',sans-serif`;
+    c.globalAlpha = Math.min(1, (1 - life) * 2.4);
+    if (crit) { c.save(); c.translate(t.x + ox, t.y + oy); c.rotate(Math.sin(t.t * 30) * .06 * (1 - life)); drawTx(c, t.s, 0, 0, font, t.col, '#7a1010', 6); c.globalAlpha *= .55; drawTx(c, t.s, 0, -2, font, '#fff6c0', 'rgba(0,0,0,0)', 1); c.restore(); }
+    else drawTx(c, t.s, t.x + ox, t.y + oy, font, t.col, '#000', 4);
+    c.globalAlpha = 1;
   }
   if (G.portal && mode === 'play') {
     const p = G.portal, sx2 = p.x - cam.x + W / 2, sy2 = p.y - cam.y + H / 2;

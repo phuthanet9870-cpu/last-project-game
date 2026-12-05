@@ -682,7 +682,7 @@ function hurtEnemy(e, d, crit, el, o = {}) {
   ftext(e.x + rnd(-8, 8), e.y - e.r - 14, fmt(d) + (crit ? '!' : ''), crit ? '#ffe14d' : (el === 'phys' ? '#fff' : ec), crit ? 32 : 13);
   if (G.vfx.length < 90) { fxPlay('hit', e.x, e.y - e.r * .5, crit ? 1.7 : .85, crit ? .38 : .25); if (el !== 'phys' && EL_FX[el]) fxPlay(EL_FX[el], e.x, e.y - e.r * .4, crit ? 1.2 : .7, .4); }
   if (G.parts.length < 600) burst(e.x, e.y - 8, crit ? '#ffe14d' : ec, crit ? 10 : 3, 160, .35, 3);
-  if (!quiet) { G.hitstop = Math.max(G.hitstop || 0, crit ? .075 : .028); shake(crit ? 5 : 1.6); sfx('hit'); }
+  if (!quiet) { if (crit && !NET.sync) G.hitstop = Math.max(G.hitstop || 0, .03); shake(crit ? 4 : .8); sfx('hit'); }
   if (pup) return;
   if (e.aff.includes('vampiric') && !dot) e.hp = Math.min(e.max, e.hp + d * .03);
   if (e.hp <= 0) killEnemy(e);
@@ -709,7 +709,7 @@ function deathFx(e) {
   if (G.corpses.length > 40) G.corpses.shift();
   burst(e.x, e.y, e.col, e.boss ? 60 : 12, 190, .6, 3);
   const near = dist(e.x, e.y, P.x, P.y) < 900 && !NET.rem;
-  sfx('kill'); if (near) { G.hitstop = Math.max(G.hitstop || 0, e.boss ? .25 : e.champ ? .13 : .05); shake(e.boss ? 16 : e.champ ? 7 : 3); }
+  sfx('kill'); if (near) { if (!NET.sync && (e.boss || e.champ)) G.hitstop = Math.max(G.hitstop || 0, e.boss ? .12 : .05); shake(e.boss ? 14 : e.champ ? 6 : 2); }
   fxPlay('hit', e.x, e.y - e.r * .5, e.boss ? 4 : e.champ ? 2.4 : 1.5, .4);
   if (e.boss && G.tiles) {
     banner('🏆 พิชิตบอสประจำแมพ!', e.name + ' · เกิดใหม่ใน 5 นาที', true); sfx('level'); shake(18); G.flash = .55;
