@@ -357,7 +357,7 @@ const torXp = () => 1 + .3 * (G.tor || 0), torGold = () => 1 + .25 * (G.tor || 0
 function mkEnemy(type, x, y, o = {}) {
   const t = ET[type], f = G.floor;
   const champ = !!o.champ;
-  const e = {type, x, y, r: t.r * (champ ? 1.35 : 1), hp: 0, max: 0, dmg: dmgBase(f) * t.dmg * (champ ? 1.4 : 1),
+  const e = {id: (G.eid = (G.eid || 0) + 1), type, x, y, r: t.r * (champ ? 1.35 : 1), hp: 0, max: 0, dmg: dmgBase(f) * t.dmg * (champ ? 1.4 : 1),
     spd: t.spd * (champ ? 1.08 : 1), ai: t.ai, col: mixCol(t.col, G.zone.acc, .3), st: {}, atk: 0, acd: rnd(0, 1.2),
     pack: o.pack || 0, aggro: false, aggroR: 560, hitT: 0, champ, aff: o.aff || [], add: !!o.add, face: 0, xp: t.xp, shield: 0, name: t.n, dotAcc: 0, dotT: .5, spr: t.spr || type, eacc: t.acc || null};
   e.max = e.hp = hpBase(f) * t.hp * (champ ? 5.5 : 1);
@@ -371,6 +371,7 @@ function mkEnemy(type, x, y, o = {}) {
     if (M.includes('volatile') && !champ && !o.add && Math.random() < .35) e.aff.push('volatile');
   }
   if (o.aggro) e.aggro = true;
+  if (G.emap) G.emap.set(e.id, e);
   return e;
 }
 function spawnPacks(f, count) {
@@ -420,7 +421,7 @@ function nextFloor() {
 }
 function playerDie() {
   mode = 'dead'; P.hp = 0; mouse.l = mouse.r = false;
-  sfx('boom'); showDeath();
+  sfx('boom'); showDeath(); netYield();
 }
 function respawn() {
   const cp = G.rift ? G.rift.ret : G.tiles ? 'hub' : 1 + 5 * Math.floor((G.floor - 1) / 5);
@@ -456,11 +457,11 @@ function spawnProps(f, rift) {
 function goblinAI(e, dt) {
   e.gt += dt;
   if (e.st.stun) return;
-  const sp = e.spd * (e.st.chill ? .55 : 1), d = dist(e.x, e.y, P.x, P.y);
+  const sp = e.spd * (e.st.chill ? .55 : 1), nt = nearT(e.x, e.y), d = dist(e.x, e.y, nt.x, nt.y);
   if (e.gt > 30) { e.dead = true; e.hp = 0; burst(e.x, e.y, '#ffd34d', 20, 200, .6, 3); toast('💨 Treasure Imp หนีไปแล้ว…', '#aaa'); return; }
   if (((e.gswap = (e.gswap || 0) - dt) <= 0)) { e.gswap = rnd(.8, 1.8); e.gs = Math.random() < .5 ? 1 : -1; }
   if (d < 460) {
-    const a = angTo(P.x, P.y, e.x, e.y) + e.gs * .7; e.face = a;
+    const a = angTo(nt.x, nt.y, e.x, e.y) + e.gs * .7; e.face = a;
     e.x += Math.cos(a) * sp * dt; e.y += Math.sin(a) * sp * dt;
   }
   pushOut(e);
@@ -475,6 +476,13 @@ function activateProp(p) {
     sfx('boss'); shake(6);
     const n = clamp(6 + Math.floor(G.floor / 3), 6, 14), w = {left: 0, x: p.x, y: p.y};
     toast('📦 หีบถูกสาป! ศัตรูซุ่มโจมตี — ฆ่าให้หมดเพื่อรับของ', '#ff8a8a');
+    if (NET.guest) { netChest(p.x, p.y); vfxRing(p.x, p.y, 140, '#ff4040', .5, 6); return; }
+    ambush(p.x, p.y);
+  }
+}
+function ambush(x, y) {
+  {
+    const p = {x, y}, n = clamp(6 + Math.floor(G.floor / 3), 6, 14), w = {left: 0, x: p.x, y: p.y};
     const pool = G.zone.mob.filter(m => ET[m].minF <= G.floor && m !== 'bloat');
     for (let i = 0; i < n; i++) {
       const a = i / n * TAU, e = mkEnemy(pick(pool), p.x + Math.cos(a) * 110, p.y + Math.sin(a) * 110, {aggro: true, add: true});
@@ -584,6 +592,7 @@ function shake(n) { cam.shake = Math.max(cam.shake, n); }
 function enemiesIn(x, y, r) { const o = []; for (const e of G.enemies) if (e.hp > 0 && dist(x, y, e.x, e.y) <= r + e.r) o.push(e); return o; }
 function areaMul() { return 1 + P.s.area / 100; }
 function applyStatus(e, k, a, d) {
+  if (e.puppet) netStatus(e, k, a, d);        // the host owns the real status; keep a local copy for reactions
   const boss = e.boss, elite = e.champ;
   if (k === 'burn' || k === 'poison' || k === 'bleed') {
     const dps = d * a[1];
@@ -655,21 +664,25 @@ function strike(e, coef, el, st, o = {}) {
 }
 function hurtEnemy(e, d, crit, el, o = {}) {
   if (e.hp <= 0) return;
-  if (e.shield > 0) { const a = Math.min(e.shield, d); e.shield -= a; d -= a; if (d <= 0) { ftext(e.x, e.y - e.r, '🛡', '#b0b8ff', 12); fxPlay('hit', e.x, e.y - e.r * .6, .6, .25); return; } }
-  e.hp -= d; e.hitT = crit ? .17 : .11; e.aggro = true;
+  const pup = !!e.puppet, quiet = NET.rem;          // pup: guest hitting a host-owned monster · quiet: host applying a guest's hit
+  if (pup) netDamage(e, d, crit, el, o);
+  else {
+    if (e.shield > 0) { const a = Math.min(e.shield, d); e.shield -= a; d -= a; if (d <= 0) { ftext(e.x, e.y - e.r, '🛡', '#b0b8ff', 12); fxPlay('hit', e.x, e.y - e.r * .6, .6, .25); return; } }
+    e.hp -= d; e.aggro = true;
+  }
+  e.hitT = crit ? .17 : .11;
   if (e.dummy && G.dmgLog) G.dmgLog.push([G.t, d]);
-  if (e.pack) for (const x of G.enemies) if (x.pack === e.pack) x.aggro = true;
+  if (e.pack && !pup) for (const x of G.enemies) if (x.pack === e.pack) x.aggro = true;
   const dot = o.src === 'dot';
-  // knockback away from the player — heavier hits and crits fly further
-  const heavy = (e.boss || e.dummy) ? 0 : (e.ai === 'brute' || e.champ) ? .45 : 1;
-  if (heavy && !dot) { const a = angTo(P.x, P.y, e.x, e.y), f = (crit ? 360 : 220) * heavy * (o.kb || 1); e.kx = (e.kx || 0) + Math.cos(a) * f; e.ky = (e.ky || 0) + Math.sin(a) * f; }
+  // knockback away from the attacker — heavier hits and crits fly further
+  const heavy = (e.boss || e.dummy || pup) ? 0 : (e.ai === 'brute' || e.champ) ? .45 : 1, at = NET.atk || P;
+  if (heavy && !dot) { const a = angTo(at.x, at.y, e.x, e.y), f = (crit ? 360 : 220) * heavy * (o.kb || 1); e.kx = (e.kx || 0) + Math.cos(a) * f; e.ky = (e.ky || 0) + Math.sin(a) * f; }
   const ec = ELEM[el] ? ELEM[el].c : '#fff';
   ftext(e.x + rnd(-8, 8), e.y - e.r - 14, fmt(d) + (crit ? '!' : ''), crit ? '#ffe14d' : (el === 'phys' ? '#fff' : ec), crit ? 32 : 13);
   if (G.vfx.length < 90) { fxPlay('hit', e.x, e.y - e.r * .5, crit ? 1.7 : .85, crit ? .38 : .25); if (el !== 'phys' && EL_FX[el]) fxPlay(EL_FX[el], e.x, e.y - e.r * .4, crit ? 1.2 : .7, .4); }
   if (G.parts.length < 600) burst(e.x, e.y - 8, crit ? '#ffe14d' : ec, crit ? 10 : 3, 160, .35, 3);
-  G.hitstop = Math.max(G.hitstop || 0, crit ? .075 : .028);
-  shake(crit ? 5 : 1.6);
-  sfx('hit');
+  if (!quiet) { G.hitstop = Math.max(G.hitstop || 0, crit ? .075 : .028); shake(crit ? 5 : 1.6); sfx('hit'); }
+  if (pup) return;
   if (e.aff.includes('vampiric') && !dot) e.hp = Math.min(e.max, e.hp + d * .03);
   if (e.hp <= 0) killEnemy(e);
 }
@@ -690,37 +703,50 @@ function chainFrom(e0, jumps, range, coef, el, o = {}, col = '#ffee66') {
   }
 }
 function dropAt(x, y, item, extra) { G.drops.push(Object.assign({x: x + rnd(-14, 14), y: y + rnd(-14, 14), item, t: 0, vz: rnd(60, 110)}, extra || {})); }
-function killEnemy(e) {
-  if (e.dead) return;
-  e.dead = true; e.hp = 0;
-  P.kills++;
-  if (!e.add) G.killed++;
+function deathFx(e) {
   G.corpses.push({x: e.x, y: e.y, t: 0, max: e.max});
   if (G.corpses.length > 40) G.corpses.shift();
   burst(e.x, e.y, e.col, e.boss ? 60 : 12, 190, .6, 3);
-  sfx('kill'); G.hitstop = Math.max(G.hitstop || 0, e.boss ? .25 : e.champ ? .13 : .05); shake(e.boss ? 16 : e.champ ? 7 : 3);
+  const near = dist(e.x, e.y, P.x, P.y) < 900 && !NET.rem;
+  sfx('kill'); if (near) { G.hitstop = Math.max(G.hitstop || 0, e.boss ? .25 : e.champ ? .13 : .05); shake(e.boss ? 16 : e.champ ? 7 : 3); }
   fxPlay('hit', e.x, e.y - e.r * .5, e.boss ? 4 : e.champ ? 2.4 : 1.5, .4);
+  if (e.boss && G.tiles) {
+    banner('🏆 พิชิตบอสประจำแมพ!', e.name + ' · เกิดใหม่ใน 5 นาที', true); sfx('level'); shake(18); G.flash = .55;
+    G.bossE = null; G.eprojs.length = 0; G.tele.length = 0; G.beams.length = 0;
+  }
+}
+// everything a player earns from a kill (each nearby player rolls their own loot)
+function killReward(e) {
+  P.kills++;
+  if (!e.add) G.killed++;
   const f = G.floor, s = P.s;
   giveXp(5 * Math.pow(1.15, f - 1) * e.xp * torXp());
   if (s.leg.killExplode) explode(e.x, e.y, 90, 1.2, 'fire', {noProc: true});
   if (s.leg.killCdr) for (const k in P.cd) P.cd[k] = Math.max(0, P.cd[k] - .4);
   if (P.dash && P.dash.resetId) P.cd[P.dash.resetId] = 0;
   if (e.mark) { explode(e.x, e.y, e.mark.radius, e.mark.coef, e.mark.el, {noProc: true}); }
-  if (e.aff.includes('volatile')) teleCirc(e.x, e.y, 110, .9, () => blastP(e.x, e.y, 110, e.dmg * 2, e));
-  // drops
   P.potProg++; if (P.potProg >= 40) { P.potProg = 0; if (P.potions < 3) { P.potions++; ftext(P.x, P.y - 40, '+🧪', '#ff7a8a', 16); } }
   if (Math.random() < .55) dropAt(e.x, e.y, null, {gold: Math.round(ri(3, 9) * Math.pow(1.13, f) * (1 + s.gf / 100) * (e.champ ? 4 : 1) * torGold())});
   if (Math.random() < .07) dropAt(e.x, e.y, null, {globe: true});
   const il = f + (e.champ ? 1 : 0) + 2 * (G.tor || 0), tb = 1 + .25 * (G.tor || 0), tmf = 25 * (G.tor || 0);
   if (e.gob) goblinLoot(e);
-  if (e.wave && --e.wave.left <= 0) chestLoot(e.wave);
   if (e.boss) { if (G.rift) riftLoot(e); else bossLoot(e); }
   else if (e.champ) { for (let i = 0; i < ri(2, 3); i++) dropAt(e.x, e.y, genItem(il, {min: 1, boost: 3 * tb, mf: s.mf + tmf})); }
   else if (Math.random() < .09 + (s.mf + tmf) / 4000) dropAt(e.x, e.y, genItem(il, {boost: tb, mf: s.mf + tmf}));
-  if (e.boss && G.tiles) {
-    banner('🏆 พิชิตบอสประจำแมพ!', e.name + ' · เกิดใหม่ใน 5 นาที', true); sfx('level'); shake(18); G.flash = .55;
-    if (G.mapBoss) { G.mapBoss.t = 300; G.mapBoss.e = null; } G.bossE = null; G.eprojs.length = 0; G.tele.length = 0; G.beams.length = 0;
-  } else if (e.boss) {
+}
+function killEnemy(e) {
+  if (e.dead) return;
+  if (e.puppet) { e.hp = Math.max(e.hp, 1); return; }       // only the host decides a monster is dead
+  e.dead = true; e.hp = 0;
+  const sync = netSim();
+  if (sync) netDie(e);
+  deathFx(e);
+  if (e.aff.includes('volatile')) teleCirc(e.x, e.y, 110, .9, () => blastP(e.x, e.y, 110, e.dmg * 2, e));
+  if (e.wave && --e.wave.left <= 0) { if (sync) netFx('wave', {x: e.wave.x, y: e.wave.y}); if (!sync || dist(e.wave.x, e.wave.y, P.x, P.y) < 1500) chestLoot(e.wave); }
+  if (!sync || dist(e.x, e.y, P.x, P.y) < 1600) killReward(e);
+  if (e.boss && G.tiles) { if (G.mapBoss) { G.mapBoss.t = 300; G.mapBoss.e = null; } }
+  else if (e.boss) {
+    const f = G.floor;
     G.bossDone = true; openPortal(e.x, e.y); if (!G.rift) P.maxFloor = Math.max(P.maxFloor, f + 1);
     banner('🏆 พิชิตบอส!', e.name, true); sfx('level'); shake(18); G.flash = .55;
     for (const x of G.enemies) if (x !== e && x.hp > 0) { x.hp = 0; x.dead = true; burst(x.x, x.y, x.col, 8, 150, .5, 3); }
@@ -728,6 +754,13 @@ function killEnemy(e) {
   } else if (!G.boss && !G.rift && !G.portalOpen && G.total && G.killed / G.total >= .7) {
     openPortal(G.portalPos.x, G.portalPos.y); toast('🌀 ประตูมิติเปิดแล้ว! (ลูกศรชี้ทาง)', '#9ff');
   }
+}
+// guest side: the host reported this monster dead
+function puppetDie(e) {
+  if (e.dead) return;
+  e.dead = true; e.hp = 0;
+  deathFx(e);
+  if (dist(e.x, e.y, P.x, P.y) < 1600) killReward(e);
 }
 function bossLoot(e) {
   const f = G.floor + 2 * (G.tor || 0), tb = 1 + .25 * (G.tor || 0);
@@ -901,10 +934,11 @@ function playerDash() {
 }
 
 /* ---------------- telegraphs / enemy projectiles ---------------- */
-function teleCirc(x, y, r, dur, fn, col) { G.tele.push({k: 'c', x, y, r, t: 0, dur, fn, col: col || '#ff3030'}); }
-function teleLine(x, y, a, len, w, dur, fn) { G.tele.push({k: 'l', x, y, a, len, w, t: 0, dur, fn, col: '#ff3030'}); }
+function teleCirc(x, y, r, dur, fn, col) { if (netSim()) netFx('tc', {x, y, r, dur, col}); G.tele.push({k: 'c', x, y, r, t: 0, dur, fn, col: col || '#ff3030'}); }
+function teleLine(x, y, a, len, w, dur, fn) { if (netSim()) netFx('tl', {x, y, a, len, w, dur}); G.tele.push({k: 'l', x, y, a, len, w, t: 0, dur, fn, col: '#ff3030'}); }
 function blastP(x, y, r, dmg, src, col) {
   vfxRing(x, y, r, col || '#ff6040', .35, 6); shake(5);
+  if (netSim()) { netFx('bl', {x, y, r, col}); for (const o of netRemotes()) if (dist(x, y, o.x, o.y) < r + o.r * .5) netHit(o, dmg, src); }
   if (dist(x, y, P.x, P.y) < r + P.r * .5) hurtPlayer(dmg, src);
   for (const m of G.minions) if (dist(x, y, m.x, m.y) < r + m.r) m.hp -= dmg;
   sfx('boom');
@@ -915,9 +949,11 @@ function segDist(px, py, x, y, a, len) {
   return dist(px, py, x + dx * t, y + dy * t);
 }
 function eshot(x, y, a, spd, dmg, r, col, o = {}) {
+  if (netSim()) netFx('es', {x, y, a, spd, r, col, hom: o.hom || 0, life: o.life || 6});
   G.eprojs.push(Object.assign({x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r, dmg, life: 6, col, spd}, o));
 }
 function hitTarget(e, t, dmg) {
+  if (t.remote) { netHit(t, dmg, e); return; }
   if (t === P) { hurtPlayer(dmg, e); if (e.aff.includes('vampiric')) e.hp = Math.min(e.max, e.hp + dmg * .5); }
   else t.hp -= dmg;
 }
@@ -941,7 +977,7 @@ function moveTo(e, tx, ty, sp, dt) {
 
 /* ---------------- enemy AI ---------------- */
 function findTarget(e) {
-  let best = P, bd = dist(e.x, e.y, P.x, P.y) * 1.0;
+  let best = nearT(e.x, e.y), bd = dist(e.x, e.y, best.x, best.y);
   for (const m of G.minions) { const d = dist(e.x, e.y, m.x, m.y); if (d < bd * .75 || d < 110) { if (d < bd + 60) { best = m; bd = d; } } }
   return best;
 }
@@ -960,19 +996,20 @@ function tickStatus(e, dt) {
 function updateEnemy(e, dt) {
   e.hitT = Math.max(0, e.hitT - dt);
   if (e.kx || e.ky) { e.x += e.kx * dt; e.y += e.ky * dt; const dc = Math.pow(.0008, dt); e.kx *= dc; e.ky *= dc; if (Math.abs(e.kx) + Math.abs(e.ky) < 8) e.kx = e.ky = 0; pushOut(e); }
+  if (e.puppet) { puppetTick(e, dt); return; }
   if (e.dummy) { e.hp = e.max; e.st = {}; e.kx = e.ky = 0; return; }
   tickStatus(e, dt);
   if (e.dead) return;
   if (e.boss) {
-    if (e.sleep) { if (dist(e.x, e.y, P.x, P.y) < 780) { e.sleep = false; G.bossE = e; banner('⚠ ' + e.name, G.bossDef.th, true); sfx('boss'); shake(10); } else return; }
-    else if (G.tiles && dist(e.x, e.y, P.x, P.y) > 1600) { e.sleep = true; e.hp = e.max; e.x = e.home.x; e.y = e.home.y; e.ph = 1; e.dash = null; e.spiral = null; G.bossE = null; G.eprojs.length = 0; toast('บอสกลับไปหลับใหม่…', '#aaa'); return; }
+    if (e.sleep) { if (nearD(e.x, e.y) < 780) { e.sleep = false; G.bossE = e; banner('⚠ ' + e.name, G.bossDef.th, true); sfx('boss'); shake(10); netFx('ban', {a: '⚠ ' + e.name, b: G.bossDef.th}); } else return; }
+    else if (G.tiles && nearD(e.x, e.y) > 1600) { e.sleep = true; e.hp = e.max; e.x = e.home.x; e.y = e.home.y; e.ph = 1; e.dash = null; e.spiral = null; G.bossE = null; G.eprojs.length = 0; toast('บอสกลับไปหลับใหม่…', '#aaa'); return; }
     bossAI(e, dt); return;
   }
-  if (G.tiles && e.aggro && !e.gob && dist(e.x, e.y, P.x, P.y) > 1000) e.aggro = false;
+  if (G.tiles && e.aggro && !e.gob && nearD(e.x, e.y) > 1000) e.aggro = false;
   if (e.ai === 'goblin') { goblinAI(e, dt); return; }
   if (e.st.stun) return;
   const sp = e.spd * (e.st.chill ? .55 : 1) * (e.st.blind ? .75 : 1);
-  const dP = dist(e.x, e.y, P.x, P.y);
+  const dP = nearD(e.x, e.y);
   if (!e.aggro) { if (dP < e.aggroR && dP < 520) { e.aggro = true; for (const x of G.enemies) if (x.pack === e.pack) x.aggro = true; } else return; }
   const t = findTarget(e), d = dist(e.x, e.y, t.x, t.y);
   const fr = e.aff.includes('frenzied') ? 1.6 : 1;
@@ -1009,12 +1046,12 @@ function bossAI(e, dt) {
   e.cdA -= dt; e.busy -= dt;
   const ratio = e.hp / e.max, ph = ratio > .66 ? 1 : ratio > .33 ? 2 : 3;
   if (ph > e.ph) {
-    e.ph = ph; banner('ขั้นที่ ' + ph, e.name, true); shake(14); sfx('boom');
+    e.ph = ph; banner('ขั้นที่ ' + ph, e.name, true); netFx('ban', {a: 'ขั้นที่ ' + ph, b: e.name}); shake(14); sfx('boom');
     e.busy = 1.2; e.cdA = 1.5; teleCirc(e.x, e.y, 240, 1.0, () => blastP(e.x, e.y, 240, e.dmg * 1.5, e, '#ff6040'));
   }
   if (e.dash) {
     e.dash.t -= dt; e.x += e.dash.vx * dt; e.y += e.dash.vy * dt; pushOut(e);
-    if (!e.dash.hit && dist(e.x, e.y, P.x, P.y) < e.r + P.r + 8) { e.dash.hit = true; hurtPlayer(e.dmg * 2, e); }
+    if (!e.dash.hit) for (const t of allT()) if (dist(e.x, e.y, t.x, t.y) < e.r + t.r + 8) { e.dash.hit = true; hitTarget(e, t, e.dmg * 2); break; }
     if (e.dash.t <= 0) e.dash = null;
   }
   if (e.spiral) {
@@ -1022,7 +1059,7 @@ function bossAI(e, dt) {
     if (sp.tk <= 0) { sp.tk = sp.rate; sp.a += .23; for (let i = 0; i < sp.arms; i++) eshot(e.x, e.y, sp.a + i * TAU / sp.arms, 210, e.dmg * .7, 8, '#ff8a40'); }
     if (sp.t <= 0) e.spiral = null;
   }
-  const tp = P;
+  const tp = nearT(e.x, e.y);
   const sp = e.spd * (ph === 3 ? 1.3 : 1);
   if (e.busy <= 0 && !e.dash) {
     // movement
@@ -1051,10 +1088,10 @@ function bossAttack(e, ph) {
     case 'slam': case 'slam2': {
       e.busy = 1.5; const shards = 8 + 4 * ph;
       teleCirc(ex, ey, 175, 1.0, () => { blastP(e.x, e.y, 175, d * 2.3, e, '#e5dcc0'); for (let i = 0; i < shards; i++) eshot(e.x, e.y, i / shards * TAU, 250, d * .7, 8, '#efe6d0'); });
-      if (a === 'slam2') later(.8, () => { if (e.dead) return; const x = P.x, y = P.y; teleCirc(x, y, 120, .8, () => blastP(x, y, 120, d * 2, e, '#e5dcc0')); });
+      if (a === 'slam2') later(.8, () => { if (e.dead) return; const x = nearT(e.x, e.y).x, y = nearT(e.x, e.y).y; teleCirc(x, y, 120, .8, () => blastP(x, y, 120, d * 2, e, '#e5dcc0')); });
       break; }
     case 'charge': {
-      e.busy = 1.6; const ang = angTo(ex, ey, P.x, P.y), len = 560;
+      e.busy = 1.6; const ang = angTo(ex, ey, nearT(e.x, e.y).x, nearT(e.x, e.y).y), len = 560;
       teleLine(ex, ey, ang, len, 80, .85, () => { e.dash = {vx: Math.cos(ang) * len / .32, vy: Math.sin(ang) * len / .32, t: .32, hit: false}; });
       break; }
     case 'summon': case 'hexers': case 'imps': {
@@ -1064,24 +1101,24 @@ function bossAttack(e, ph) {
     case 'spiral': e.busy = 4; e.spiral = {t: 3.6, tk: 0, a: rnd(0, TAU), arms: ph === 3 ? 3 : 2, rate: .08}; break;
     case 'meteors': {
       e.busy = 2.4; const n = 5 + ph * 2;
-      for (let i = 0; i < n; i++) later(i * .22, () => { if (e.dead) return; const an = rnd(0, TAU), dd = i === 0 ? 0 : rnd(60, 320), x = clamp(P.x + Math.cos(an) * dd, 60, G.w - 60), y = clamp(P.y + Math.sin(an) * dd, 60, G.h - 60); teleCirc(x, y, 92, 1.1, () => blastP(x, y, 92, d * 2.1, e, '#ff7a3d'), '#ff6a20'); });
+      for (let i = 0; i < n; i++) later(i * .22, () => { if (e.dead) return; const an = rnd(0, TAU), dd = i === 0 ? 0 : rnd(60, 320), x = clamp(nearT(e.x, e.y).x + Math.cos(an) * dd, 60, G.w - 60), y = clamp(nearT(e.x, e.y).y + Math.sin(an) * dd, 60, G.h - 60); teleCirc(x, y, 92, 1.1, () => blastP(x, y, 92, d * 2.1, e, '#ff7a3d'), '#ff6a20'); });
       break; }
     case 'ring': {
       e.busy = 2.2;
-      for (let w = 0; w < 2; w++) later(w * .9, () => { if (e.dead) return; const n = 28, gap = angTo(e.x, e.y, P.x, P.y) + (w ? rnd(-1, 1) : 0); for (let i = 0; i < n; i++) { const an = i / n * TAU; if (Math.abs(angDiff(an, gap)) < .3) continue; eshot(e.x, e.y, an, 190, d * .75, 8, '#ff8a40'); } });
+      for (let w = 0; w < 2; w++) later(w * .9, () => { if (e.dead) return; const n = 28, gap = angTo(e.x, e.y, nearT(e.x, e.y).x, nearT(e.x, e.y).y) + (w ? rnd(-1, 1) : 0); for (let i = 0; i < n; i++) { const an = i / n * TAU; if (Math.abs(angDiff(an, gap)) < .3) continue; eshot(e.x, e.y, an, 190, d * .75, 8, '#ff8a40'); } });
       break; }
     case 'blink': {
       e.busy = 1.9; e.alpha = 0; burst(ex, ey, e.col, 20, 160, .5, 3);
-      later(.55, () => { if (e.dead) return; const an = rnd(0, TAU); e.x = clamp(P.x + Math.cos(an) * 240, 80, G.w - 80); e.y = clamp(P.y + Math.sin(an) * 240, 80, G.h - 80); e.alpha = 1; burst(e.x, e.y, e.col, 20, 160, .5, 3); });
-      later(.75, () => { if (e.dead) return; const n = ph === 1 ? 14 : 20; for (let i = 0; i < n; i++) eshot(e.x, e.y, i / n * TAU, 220, d * .75, 8, '#b070ff'); const a0 = angTo(e.x, e.y, P.x, P.y); for (let i = -1; i <= 1; i++) eshot(e.x, e.y, a0 + i * .12, 300, d * .8, 9, '#e0b0ff'); });
+      later(.55, () => { if (e.dead) return; const an = rnd(0, TAU); e.x = clamp(nearT(e.x, e.y).x + Math.cos(an) * 240, 80, G.w - 80); e.y = clamp(nearT(e.x, e.y).y + Math.sin(an) * 240, 80, G.h - 80); e.alpha = 1; burst(e.x, e.y, e.col, 20, 160, .5, 3); });
+      later(.75, () => { if (e.dead) return; const n = ph === 1 ? 14 : 20; for (let i = 0; i < n; i++) eshot(e.x, e.y, i / n * TAU, 220, d * .75, 8, '#b070ff'); const a0 = angTo(e.x, e.y, nearT(e.x, e.y).x, nearT(e.x, e.y).y); for (let i = -1; i <= 1; i++) eshot(e.x, e.y, a0 + i * .12, 300, d * .8, 9, '#e0b0ff'); });
       break; }
     case 'orbs': {
       e.busy = 1.4; const n = 3 + ph;
       for (let i = 0; i < n; i++) eshot(e.x, e.y, i / n * TAU, 130, d * .9, 13, '#d090ff', {hom: 1.5, life: 7});
       break; }
     case 'beams': {
-      e.busy = 5.6; const n = ph === 1 ? 2 : ph === 2 ? 3 : 4, a0 = angTo(e.x, e.y, P.x, P.y), dir = Math.random() < .5 ? 1 : -1;
-      for (let i = 0; i < n; i++) G.beams.push({x: e.x, y: e.y, a: a0 + i * TAU / n, w: 46, len: 1100, t: 0, warm: 1.2, dur: 4.6, om: dir * (.5 + .08 * ph), dmg: d * 1.0, tk: 0, src: e});
+      e.busy = 5.6; const n = ph === 1 ? 2 : ph === 2 ? 3 : 4, a0 = angTo(e.x, e.y, nearT(e.x, e.y).x, nearT(e.x, e.y).y), dir = Math.random() < .5 ? 1 : -1;
+      for (let i = 0; i < n; i++) { const bm = {x: e.x, y: e.y, a: a0 + i * TAU / n, w: 46, len: 1100, t: 0, warm: 1.2, dur: 4.6, om: dir * (.5 + .08 * ph), dmg: d * 1.0, tk: 0, src: e}; G.beams.push(bm); netFx('bm', {x: bm.x, y: bm.y, a: bm.a, w: bm.w, len: bm.len, warm: bm.warm, dur: bm.dur, om: bm.om, src: e.id}); }
       break; }
   }
 }
@@ -1124,6 +1161,7 @@ function updateMinion(m, dt) {
 
 /* ---------------- main update ---------------- */
 function update(dt) {
+  refreshT();
   G.t += dt; G.fade = Math.max(0, G.fade - dt * 2); G.flash = Math.max(0, (G.flash || 0) - dt * 1.6);
   touchUpdate();
   mouse.wx = mouse.x + cam.x - W / 2; mouse.wy = mouse.y + cam.y - H / 2;
@@ -1220,10 +1258,13 @@ function update(dt) {
   // enemy projectiles
   for (let i = G.eprojs.length - 1; i >= 0; i--) {
     const p = G.eprojs[i];
-    if (p.hom) { const cur = Math.atan2(p.vy, p.vx), want = angTo(p.x, p.y, P.x, P.y), df = clamp(angDiff(want, cur), -p.hom * dt, p.hom * dt); p.vx = Math.cos(cur + df) * p.spd; p.vy = Math.sin(cur + df) * p.spd; }
+    const ht = p.vis ? P : nearT(p.x, p.y);
+    if (p.hom) { const cur = Math.atan2(p.vy, p.vx), want = angTo(p.x, p.y, ht.x, ht.y), df = clamp(angDiff(want, cur), -p.hom * dt, p.hom * dt); p.vx = Math.cos(cur + df) * p.spd; p.vy = Math.sin(cur + df) * p.spd; }
     p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
     if (p.life <= 0 || p.x < -20 || p.y < -20 || p.x > G.w + 20 || p.y > G.h + 20 || (G.tiles && shotBlockedXY(p.x, p.y))) { G.eprojs.splice(i, 1); continue; }
-    if (dist(p.x, p.y, P.x, P.y) < p.r + P.r * .7) { hurtPlayer(p.dmg, null); G.eprojs.splice(i, 1); }
+    if (p.vis) continue;                                  // visual copy of a host-owned shot: the host decides who it hits
+    if (dist(p.x, p.y, P.x, P.y) < p.r + P.r * .7) { hurtPlayer(p.dmg, null); G.eprojs.splice(i, 1); continue; }
+    if (netSim()) for (const o of netRemotes()) if (dist(p.x, p.y, o.x, o.y) < p.r + o.r * .7) { netHit(o, p.dmg, null); G.eprojs.splice(i, 1); break; }
   }
   // telegraphs
   for (let i = G.tele.length - 1; i >= 0; i--) {
@@ -1233,21 +1274,27 @@ function update(dt) {
   // beams
   for (let i = G.beams.length - 1; i >= 0; i--) {
     const b = G.beams[i]; b.t += dt;
-    if (b.src.dead) { G.beams.splice(i, 1); continue; }
+    if (!b.src || b.src.dead) { G.beams.splice(i, 1); continue; }
     b.x = b.src.x; b.y = b.src.y;
     if (b.t > b.warm) {
       b.a += b.om * dt; b.tk -= dt;
-      if (b.tk <= 0) { b.tk = .2; if (segDist(P.x, P.y, b.x, b.y, b.a, b.len) < b.w / 2 + P.r * .6) hurtPlayer(b.dmg * .5, null); }
+      if (b.tk <= 0) {
+        b.tk = .2;
+        if (!b.ghost) {
+          if (segDist(P.x, P.y, b.x, b.y, b.a, b.len) < b.w / 2 + P.r * .6) hurtPlayer(b.dmg * .5, null);
+          if (netSim()) for (const o of netRemotes()) if (segDist(o.x, o.y, b.x, b.y, b.a, b.len) < b.w / 2 + o.r * .6) netHit(o, b.dmg * .5, null);
+        }
+      }
     } else b.a += 0;
     if (b.t >= b.dur) G.beams.splice(i, 1);
   }
   // enemies / minions
-  if (G.tiles) { for (const e of G.enemies) { if (!e.boss && (Math.abs(e.x - P.x) > 1500 || Math.abs(e.y - P.y) > 1300)) continue; updateEnemy(e, dt); } }
+  if (G.tiles) { for (const e of G.enemies) { if (!e.boss && !e.puppet && !nearBox(e, 1500, 1300)) continue; updateEnemy(e, dt); } }
   else for (const e of G.enemies) updateEnemy(e, dt);
   for (const m of G.minions) updateMinion(m, dt);
   G.minions = G.minions.filter(m => !m.dead);
   // separation
-  const en = G.enemies, sep = G.tiles ? en.filter(e => Math.abs(e.x - P.x) < 1100 && Math.abs(e.y - P.y) < 900) : en;
+  const en = G.enemies, sep = G.tiles ? en.filter(e => !e.puppet && nearBox(e, 1100, 900)) : en;
   for (let i = 0; i < sep.length; i++) {
     const a = sep[i]; if (a.dead || a.boss || a.dummy) continue;
     for (let j = i + 1; j < sep.length; j++) {
@@ -1258,7 +1305,7 @@ function update(dt) {
     resolveObs(a, a.r);
   }
   for (const e of en) if (e.boss) resolveObs(e, e.r * .6);
-  G.enemies = en.filter(e => !e.dead);
+  G.enemies = en.filter(e => { if (e.dead && G.emap) G.emap.delete(e.id); return !e.dead; });
   // drops
   for (let i = G.drops.length - 1; i >= 0; i--) {
     const d = G.drops[i]; d.t += dt;
@@ -1328,7 +1375,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (G && P) {
-    if (mode === 'play' && !panel) { if (G.hitstop > 0) G.hitstop -= dt; else update(dt); }
+    if (mode === 'play' && (!panel || ((netSim() || NET.guest) && NET.others.size > 0))) { if (G.hitstop > 0) G.hitstop -= dt; else update(dt); }
     else if (mode === 'dead') { G.t += dt; for (let i = G.parts.length - 1; i >= 0; i--) { const p = G.parts[i]; p.life -= dt; if (p.life <= 0) G.parts.splice(i, 1); } }
     render(); updateHUD();
   }

@@ -17,7 +17,7 @@ function getMapData(id) {
 }
 function baseG(o) {
   return Object.assign({enemies: [], projs: [], eprojs: [], zones: [], tele: [], beams: [], vfx: [], parts: [], texts: [], drops: [], minions: [], obs: [], timers: [], corpses: [],
-    t: 0, killed: 0, total: 0, portal: null, bossE: null, bg: null, portalOpen: false, fade: 1, nextPack: 1, bossDone: false, hitstop: 0, flash: 0, tor: P.tor || 0, rift: null, props: [], boss: false,
+    t: 0, eid: 0, emap: new Map(), killed: 0, total: 0, portal: null, bossE: null, bg: null, portalOpen: false, fade: 1, nextPack: 1, bossDone: false, hitstop: 0, flash: 0, tor: P.tor || 0, rift: null, props: [], boss: false,
     groups: null, pads: null, padIn: null, mapBoss: null, dmgLog: [], dps: 0, tick: 0, impT: 90}, o);
 }
 function setTiles(g, t, W, H, reg, seed, key) {
@@ -76,18 +76,22 @@ function startMap(id) {
   P.lastMap = id;
   // monster groups
   G.groups = M.plan.groups.map((g, i) => ({x: tc(g.tx), y: tc(g.ty), pid: i + 1, mem: [], t: 0}));
-  for (const g of G.groups) spawnGroup(g);
   // events (shrines / chests respawn, imps appear now and then)
   const kinds = Object.keys(SHRINES);
   M.plan.pts.forEach((p, i) => {
     if (i % 3 === 2) G.props.push({k: 'chest', x: tc(p.tx), y: tc(p.ty), r: 26, used: false});
     else G.props.push({k: 'shrine', type: kinds[(i + id) % kinds.length], x: tc(p.tx), y: tc(p.ty), r: 30, used: false});
   });
-  if (def.boss) spawnMapBoss();
+  if (NET.on && NET.tok) G.hostPending = Date.now(); else hostSpawnWorld();     // online: wait for the server to say who simulates the world
   recalc(); saveGame(); netJoin('m' + id);
   const tt = G.tor ? ` · Torment ${G.tor}` : '';
   banner(`${def.id}. ${def.n}`, `${R.th} · แนะนำ Lv.${f}${def.boss ? ' · มีบอสประจำแมพ' : ''}${tt}`, !!def.boss);
   sfx('portal');
+}
+function hostSpawnWorld() {
+  G.hostPending = 0; G.guest = false;
+  for (const g of G.groups) spawnGroup(g);
+  if (G.map.boss) spawnMapBoss();
 }
 function spawnGroup(g) {
   const pool = G.map.mobs, main = pick(pool), sp = ET[main].spr || main;
@@ -115,7 +119,7 @@ function spawnMapBoss() {
   G.enemies.push(e); G.mapBoss = {e, t: 0};
 }
 function spawnMapImp() {
-  const gs = G.groups.filter(g => dist(g.x, g.y, P.x, P.y) > 700); if (!gs.length) return;
+  const gs = G.groups.filter(g => nearD(g.x, g.y) > 700); if (!gs.length) return;
   const g = pick(gs), e = mkEnemy('imp', g.x, g.y, {aggro: true, add: true});
   Object.assign(e, {gob: true, ai: 'goblin', name: 'Treasure Imp', dmg: 0, spd: 150, r: 11, gt: 0, gs: 1, col: '#ffd34d', spr: 'imp', eacc: null});
   e.max = e.hp = hpBase(G.floor) * 3.2; G.enemies.push(e);
@@ -154,15 +158,16 @@ function worldTick(dt) {
     return;
   }
   for (const pr of G.props) if (pr.used && pr.rt && G.t >= pr.rt) { pr.used = false; pr.rt = 0; }
+  if (G.guest || G.hostPending) return;               // monsters are simulated by the host
   G.tick -= dt; if (G.tick > 0) return; G.tick = 1;
   for (const g of G.groups) {
     if (g.mem.length) { if (g.mem.every(e => e.dead || e.hp <= 0)) { g.mem = []; g.t = rnd(35, 60); } }
-    else { g.t -= 1; if (g.t <= 0 && dist(g.x, g.y, P.x, P.y) > 850) spawnGroup(g); }
+    else { g.t -= 1; if (g.t <= 0 && nearD(g.x, g.y) > 850) spawnGroup(g); }
   }
   const mb = G.mapBoss;
   if (mb) {
     if (mb.e && !mb.e.dead) G.bossE = mb.e.sleep ? null : mb.e;
-    else { G.bossE = null; mb.e = null; mb.t -= 1; if (mb.t <= 0 && dist(tc(G.mapData.center.x), tc(G.mapData.center.y), P.x, P.y) > 1100) spawnMapBoss(); }
+    else { G.bossE = null; mb.e = null; mb.t -= 1; if (mb.t <= 0 && nearD(tc(G.mapData.center.x), tc(G.mapData.center.y)) > 1100) spawnMapBoss(); }
   }
   G.impT -= 1;
   if (G.impT <= 0) { G.impT = rnd(150, 260); if (!G.enemies.some(e => e.gob && !e.dead)) spawnMapImp(); }
