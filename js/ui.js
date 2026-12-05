@@ -60,7 +60,8 @@ function updateHUD() {
     if (G.tiles) {
       $('floorName').textContent = G.hub ? '🛡 บังเกอร์ศูนย์รวม' : `${G.map.id}. ${G.map.th} · Lv.${G.floor}` + (G.tor ? ` · 🔥T${G.tor}` : '');
       $('progBar').style.width = '0%';
-      $('objective').textContent = G.hub ? 'พื้นที่ปลอดภัย — เหยียบแท่นเพื่อใช้งาน · หุ่นซ้อมวัด DPS' : `${REGIONS[G.map.region].th} · ฆ่าแล้ว ${G.killed} · มอนสเตอร์เกิดใหม่ · N = แผนที่`;
+      const onl = NET.on && NET.ws && NET.ws.readyState === 1 ? ` · 👥 ${NET.others.size + 1} คนในแมพ` : '';
+      $('objective').textContent = onl + ' ' + (G.hub ? 'พื้นที่ปลอดภัย — เหยียบแท่นเพื่อใช้งาน · หุ่นซ้อมวัด DPS' : `${REGIONS[G.map.region].th} · ฆ่าแล้ว ${G.killed} · มอนสเตอร์เกิดใหม่ · N = แผนที่`);
       const b = G.bossE; $('bossBar').style.display = b && !b.dead ? 'block' : 'none';
       if (b && !b.dead) { $('bossName').textContent = `${b.name}  ·  ขั้น ${b.ph}`; $('bossFill').style.width = Math.max(0, b.hp / b.max * 100) + '%'; }
       if ((hudT -= 1) <= 0) { hudT = 6; $('buffs').innerHTML = P.buffs.map(b => `<div class="buff" style="border-color:${b.col || '#888'};color:${b.col || '#fff'}">${b.n} ${Math.ceil(b.t)}s</div>`).join('') + (P.shield > 0 ? `<div class="buff" style="border-color:#e9e0f7">🛡 ${fmt(P.shield)}</div>` : ''); }
@@ -341,23 +342,38 @@ function renderMapPanel() {
 function setTor(t) { P.tor = t; closePanel(); goWhere(whereNow()); }
 function showDeath() { if (G.tiles) { $('deadTxt').textContent = `${G.hub ? 'บังเกอร์' : G.map.th} — คุณจะถูกส่งกลับบังเกอร์ (ไอเทมและเลเวลยังอยู่)`; $('dead').classList.remove('hidden'); return; } $('deadTxt').textContent = `ชั้น ${G.floor} · ${G.zone.th} — คุณจะเริ่มใหม่ที่ชั้น ${1 + 5 * Math.floor((G.floor - 1) / 5)} (ไอเทมและเลเวลยังอยู่)`; $('dead').classList.remove('hidden'); }
 function hideDeath() { $('dead').classList.add('hidden'); }
-function toTitle() { saveGame(); closePanel(); mode = 'title'; G = null; $('title').classList.remove('hidden'); $('hud').style.display = 'none'; renderTitle(); }
+function toTitle() { saveGame(); if (NET.on) { NET.lastSave = 0; netFlush(true); netClose(); } closePanel(); mode = 'title'; G = null; $('title').classList.remove('hidden'); $('hud').style.display = 'none'; renderTitle(); }
 function startPlaying() {
   $('title').classList.add('hidden'); $('hud').style.display = ''; mode = 'play'; slotKey = '';
   startHub();
   toast('คลิกซ้ายโจมตี · กด T เพื่อเรียนสกิลเมื่อได้แต้ม · F ดื่มยา', '#cde');
 }
 function renderTitle() {
+  if (NET.on) { renderTitleOnline(); return; }
   const sv = loadSave();
   $('contBox').innerHTML = sv ? `<button class="btn big" style="background:#2a4a2a;border-color:#6a6" onclick="continueGame()">▶ เล่นต่อ — ${CLASSES[sv.P.cls].icon} ${CLASSES[sv.P.cls].n} Lv.${sv.P.level} (ชั้นสูงสุด ${sv.P.maxFloor})</button>` : '';
   $('classes').innerHTML = Object.entries(CLASSES).map(([id, c]) => `<div class="ccard" style="--c:${c.col}" onclick="pickClass('${id}')"><div class="ci">${c.icon}</div><h3>${c.n}</h3><div class="th">${c.th}</div><div class="st">${c.style}</div><p>${c.desc}</p><div class="sk">สกิล ${c.skills.length}: ${c.skills.slice(0, 12).map(s => s.icon).join(' ')} …</div></div>`).join('');
 }
 let pendingClass = null;
 function pickClass(id) {
-  if (loadSave() && pendingClass !== id) { pendingClass = id; toast('⚠ มีเซฟเก่าอยู่ — คลิกคลาสอีกครั้งเพื่อเริ่มใหม่ (เซฟเก่าจะถูกทับ)', '#ffb060'); return; }
+  if (!NET.on && loadSave() && pendingClass !== id) { pendingClass = id; toast('⚠ มีเซฟเก่าอยู่ — คลิกคลาสอีกครั้งเพื่อเริ่มใหม่ (เซฟเก่าจะถูกทับ)', '#ffb060'); return; }
   pendingClass = null; newPlayer(id); startPlaying();
 }
-function continueGame() { const sv = loadSave(); if (!sv) return; loadGame(sv); startPlaying(); }
+function continueGame() {
+  if (NET.on) { if (!NET.srvChar) return; let st = {}; try { st = JSON.parse(localStorage.getItem(SAVE_KEY + '_set') || '{}'); } catch (e) {} loadGame({P: JSON.parse(JSON.stringify(NET.srvChar)), settings: st}); startPlaying(); return; }
+  const sv = loadSave(); if (!sv) return; loadGame(sv); startPlaying();
+}
+function renderTitleOnline() {
+  const cards = Object.entries(CLASSES).map(([id, c]) => `<div class="ccard" style="--c:${c.col}" onclick="pickClass('${id}')"><div class="ci">${c.icon}</div><h3>${c.n}</h3><div class="th">${c.th}</div><div class="st">${c.style}</div><p>${c.desc}</p><div class="sk">สกิล ${c.skills.length}: ${c.skills.slice(0, 12).map(s => s.icon).join(' ')} …</div></div>`).join('');
+  if (!NET.tok) {
+    $('contBox').innerHTML = `<div class="login"><h3>🌐 เข้าสู่ระบบออนไลน์</h3><input id="lgName" placeholder="ชื่อผู้ใช้ (3–16 ตัว)" maxlength="16" autocomplete="username"><input id="lgPass" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)" maxlength="64" autocomplete="current-password" onkeydown="if(event.key==='Enter')netAuth('login')"><div><button class="btn big" style="background:#2a4a2a;border-color:#6a6" onclick="netAuth('login')">เข้าสู่ระบบ</button> <button class="btn" onclick="netAuth('register')">สมัครใหม่</button></div><div id="lgMsg" class="lgmsg"></div></div>`;
+    $('classes').innerHTML = ''; document.querySelector('#title .hint').textContent = 'ตัวละครและไอเทมถูกเก็บบนเซิร์ฟเวอร์ผูกกับบัญชีของคุณ'; return;
+  }
+  const c = NET.srvChar;
+  $('contBox').innerHTML = `<div class="login"><div>👤 <b>${NET.name}</b> <button class="btn mini" onclick="netLogout()">ออกจากระบบ</button></div>` + (c ? `<button class="btn big" style="background:#2a4a2a;border-color:#6a6" onclick="continueGame()">▶ เล่นต่อ — ${CLASSES[c.cls].icon} ${CLASSES[c.cls].n} Lv.${c.level} (ชั้นสูงสุด ${c.maxFloor})</button> <button class="btn mini red" onclick="netWipe()">ลบตัวละครเพื่อเริ่มใหม่</button>` : '') + `</div>`;
+  document.querySelector('#title .hint').textContent = c ? 'บัญชีนี้มีตัวละครแล้ว (1 บัญชี = 1 ตัวละคร)' : 'เลือกคลาสเพื่อสร้างตัวละครของบัญชีนี้';
+  $('classes').innerHTML = c ? '' : cards;
+}
 
 /* boot */
 $('hud').style.display = 'none';

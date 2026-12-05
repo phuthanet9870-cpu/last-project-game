@@ -252,9 +252,10 @@ function render() {
   for (const o of G.obs) if (vis(o)) ents.push({k: 'o', o, y: o.y + o.r * .45});
   for (const e of G.enemies) if (vis(e)) ents.push({k: 'e', o: e, y: e.y});
   for (const m of G.minions) ents.push({k: 'm', o: m, y: m.y});
+  if (NET.on && NET.ws) for (const o of NET.others.values()) if (vis(o)) ents.push({k: 'x', o, y: o.y});
   ents.push({k: 'p', y: P.y});
   ents.sort((a, b) => a.y - b.y);
-  for (const e of ents) { if (e.k === 'o') drawPillar(e.o); else if (e.k === 'e') drawEnemy(e.o); else if (e.k === 'm') drawMinion(e.o); else drawPlayer(); }
+  for (const e of ents) { if (e.k === 'o') drawPillar(e.o); else if (e.k === 'e') drawEnemy(e.o); else if (e.k === 'm') drawMinion(e.o); else if (e.k === 'x') drawOther(e.o); else drawPlayer(); }
   for (const b of G.beams) {
     const on = b.t > b.warm; g.save(); g.translate(b.x, b.y - 10); g.rotate(b.a);
     if (!on) { g.globalAlpha = .3 + .3 * (b.t / b.warm); g.fillStyle = '#ff3060'; g.fillRect(0, -PS, b.len, PS * 2); }

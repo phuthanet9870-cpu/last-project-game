@@ -217,3 +217,12 @@ body.touch .ccard{padding:8px}
 .wcard .wn{color:#99a;font-size:10px}.wcard .wm{color:#bbb;font-size:10px;margin-top:2px}.wcard .wm i{color:#ff7aff;font-style:normal}
 @media(max-width:900px){.wgrid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.wgrid{grid-template-columns:1fr}}
+
+/* online */
+.login{display:flex;flex-direction:column;gap:8px;align-items:center;margin:10px 0}
+.login input{background:#14131c;border:1px solid #6a5a3a;color:#fff;padding:8px 10px;border-radius:4px;width:240px;font-size:14px}
+.lgmsg{color:#ff9a9a;font-size:12px;min-height:16px}
+#chat{position:absolute;left:14px;bottom:236px;width:330px;pointer-events:none;z-index:6}
+#chatLog .cl{background:rgba(8,8,14,.6);padding:2px 6px;font-size:12px;color:#ddd;margin-top:2px;word-break:break-word;transition:opacity 1s}
+#chatLog .cl b{color:#9fe}#chatLog .cl.me b{color:#ffe14d}#chatLog .cl.old{opacity:.25}
+#chatIn{display:none;pointer-events:auto;width:100%;box-sizing:border-box;margin-top:4px;background:#14131c;border:1px solid #6fd0ff;color:#fff;padding:6px 8px;font-size:13px}

@@ -30,6 +30,7 @@
   </div>
   <div id="xpWrap"><div id="xpFill"></div><span id="xpTxt"></span></div>
   <div id="menuBtns">
+    <button id="chatBtn" style="display:none" onclick="netChatOpen()">💬 แชท <kbd>Enter</kbd></button>
     <button onclick="togglePanel('inv')">🎒 กระเป๋า <kbd>I</kbd></button>
     <button onclick="togglePanel('skills')">📖 สกิล <kbd>T</kbd><i id="ptsDot"></i></button>
     <button onclick="if(G&&G.tiles)togglePanel('map')">🗺 แผนที่ <kbd>N</kbd></button>
@@ -37,6 +38,7 @@
     <button onclick="openPanel('pause')">⚙ เมนู <kbd>Esc</kbd></button>
   </div>
   <div id="toasts"></div>
+  <div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="100" placeholder="พิมพ์ข้อความแล้วกด Enter" autocomplete="off"></div>
   <div id="banner"><h1></h1><p></p></div>
 </div>
 
@@ -67,7 +69,8 @@
 <script src="js/game.js"></script>
 <script src="js/world.js"></script>
 <script src="js/render.js"></script>
+<script src="js/net.js"></script>
 <script src="js/ui.js"></script>
-<script>detectTouch();</script>
+<script>detectTouch();netProbe();</script>
 </body>
 </html>

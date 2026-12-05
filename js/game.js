@@ -137,6 +137,7 @@ addEventListener('keydown', e => {
   if (keys[e.code]) return;
   keys[e.code] = true;
   if (mode === 'title') return;
+  if (e.code === 'Enter') { if (mode === 'play' && !panel) { e.preventDefault(); netChatOpen(); } return; }
   if (e.code === 'Escape') { if (panel) closePanel(); else if (mode === 'play') openPanel('pause'); return; }
   if (e.code === 'KeyI') togglePanel('inv');
   else if (e.code === 'KeyT' || e.code === 'KeyK') togglePanel('skills');
@@ -241,6 +242,7 @@ function saveGame() {
     const {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, presets, tor, torMax, bossClaimed, riftBest, para, pxp, ppts, pstat, lastMap} = P;
     const cp = G && !G.rift && !G.tiles ? 1 + 5 * Math.floor((G.floor - 1) / 5) : P.cp;
     P.cp = cp;
+    if (NET.on) { netQueueSave(); localStorage.setItem(SAVE_KEY + '_set', JSON.stringify(SETTINGS)); return; }
     localStorage.setItem(SAVE_KEY, JSON.stringify({v: 1, P: {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, cp, presets, tor, torMax, bossClaimed, riftBest, para, pxp, ppts, pstat, lastMap}, settings: SETTINGS}));
   } catch (e) {}
 }
@@ -319,6 +321,7 @@ function hurtPlayer(dmg, src) {
 /* ---------------- floors ---------------- */
 function zoneOf(f) { return ZONES[Math.floor((f - 1) / 5) % ZONES.length]; }
 function startFloor(f, rift) {
+  netJoin(null);
   const boss = !rift && f % 5 === 0, z = zoneOf(f);
   const w = boss ? 1500 : rift ? 3600 : 2800, h = boss ? 1200 : rift ? 2600 : 2000;
   G = {floor: f, zone: z, boss, w, h, enemies: [], projs: [], eprojs: [], zones: [], tele: [], beams: [], vfx: [], parts: [], texts: [],
@@ -1303,6 +1306,7 @@ function drawTileMinimap() {
   const mx = x => (x / TS - x0) * Z, my = y => (y / TS - y0) * Z;
   for (const e of G.enemies) { if (e.dummy) continue; const X = mx(e.x), Y = my(e.y); if (X < 0 || Y < 0 || X > w || Y > h) continue; mmx.fillStyle = e.gob ? '#ffd34d' : e.boss ? '#ff40ff' : e.champ ? '#ffb030' : '#e04040'; const s = e.boss ? 6 : e.champ ? 4 : 2; mmx.fillRect(X - s / 2, Y - s / 2, s, s); }
   for (const pr of G.props) { mmx.fillStyle = pr.used ? '#555' : pr.k === 'chest' ? '#e08a40' : SHRINES[pr.type].col; mmx.fillRect(mx(pr.x) - 2, my(pr.y) - 2, 4, 4); }
+  if (NET.on) for (const o of NET.others.values()) { mmx.fillStyle = '#6fd0ff'; mmx.fillRect(mx(o.x) - 2, my(o.y) - 2, 4, 4); }
   for (const pd of (G.pads || [])) { mmx.fillStyle = pd.col; mmx.beginPath(); mmx.arc(mx(pd.x), my(pd.y), 3.5, 0, TAU); mmx.fill(); }
   mmx.fillStyle = '#5aff8a'; mmx.fillRect(mx(P.x) - 2, my(P.y) - 2, 5, 5);
   mmx.strokeStyle = 'rgba(255,255,255,.25)'; mmx.strokeRect(.5, .5, w - 1, h - 1);

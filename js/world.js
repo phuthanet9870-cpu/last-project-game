@@ -45,7 +45,7 @@ function startHub() {
   const d = mkEnemy('husk', tc(H_.dummy.x), tc(H_.dummy.y), {});
   Object.assign(d, {dummy: true, ai: 'none', name: 'หุ่นซ้อม', max: 1e12, hp: 1e12, r: 20, dmg: 0, xp: 0, col: '#c0a060'});
   G.enemies.push(d);
-  saveGame();
+  saveGame(); netJoin('hub');
   banner('🛡 บังเกอร์', 'พื้นที่ปลอดภัย · เหยียบแท่นเพื่อใช้งาน', false);
   sfx('portal');
 }
@@ -84,7 +84,7 @@ function startMap(id) {
     else G.props.push({k: 'shrine', type: kinds[(i + id) % kinds.length], x: tc(p.tx), y: tc(p.ty), r: 30, used: false});
   });
   if (def.boss) spawnMapBoss();
-  recalc(); saveGame();
+  recalc(); saveGame(); netJoin('m' + id);
   const tt = G.tor ? ` · Torment ${G.tor}` : '';
   banner(`${def.id}. ${def.n}`, `${R.th} · แนะนำ Lv.${f}${def.boss ? ' · มีบอสประจำแมพ' : ''}${tt}`, !!def.boss);
   sfx('portal');
