@@ -1,0 +1,11 @@
+{
+  "name": "riftbound-server",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node ../tools/build-server.js",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}
