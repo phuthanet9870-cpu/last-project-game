@@ -74,7 +74,8 @@ export function validateChar(inp, prevIn, nowMs, prevTs) {
   for (const k in (inp.skills || {})) { const r = inp.skills[k]; if (!ids.includes(k) || !isInt(r, 1, 5) || L.SKILL_LVL[k] > inp.level) return bad('skill ' + k); c.skills[k] = r; spent += r; }
   for (const k in (inp.pass || {})) { const r = inp.pass[k]; if (!pids.includes(k) || !isInt(r, 1, 5)) return bad('passive ' + k); c.pass[k] = r; spent += r; }
   if (!isInt(inp.pts, 0, 400)) return bad('points');
-  if (spent + inp.pts > ptsForLevel(inp.level) + bk.length) return bad('too many skill points');
+  if (spent + inp.pts > ptsForLevel(inp.level) + bk.length + 1)   // +1: the free starting skill
+    return bad('too many skill points');
   c.pts = inp.pts;
   if (!Array.isArray(inp.slots) || inp.slots.length !== 10) return bad('slots');
   c.slots = inp.slots.map(s => (s == null ? null : (c.skills[s] ? s : null)));
