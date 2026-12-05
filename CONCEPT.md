@@ -61,3 +61,17 @@ Ashen Crypt → Ember Depths → Frozen Hollow → Rotwood → Void Spire (ว�
 
 ## ไอเดียอัพเดทต่อไป
 คลาสใหม่ · เสียง/ดนตรีจริง · เซ็ตไอเทม · Rift Modifiers (ความยากเลือกได้) · บอสเพิ่ม · มือถือ (จอยสติ๊กเสมือน) · leaderboard
+
+## Shared world (online maps)
+
+Every map is a shared room (max 60 players). One connected player — the **host**, chosen by the server — runs the normal monster AI;
+everyone else mirrors those monsters ("puppets") and reports their hits to the host through the server. Details:
+
+- The server relays, filters per player by distance (interest management), caches monster descriptions and keeps the last full snapshot.
+- Host leaves / dies / goes silent (hidden tab, freeze) → the server hands the world to the longest-connected living player, who restores the snapshot.
+- Every nearby player gets their own XP and their own loot roll for a kill (no loot stealing). Boss first-kill bonus is per character.
+- Enemy shots, telegraphs, blasts and boss beams are mirrored; damage to a player is decided by the host and sent to that player.
+- Torment for guests follows the host (capped by their own unlocked tier). Cursed chests spawn their ambush on the host.
+- Floors / Rift / the hub dummy stay single-player.
+- Limits: this is NOT full server-side anti-cheat — the host's browser decides monster state, so a modified host could cheat inside that room;
+  saved characters are still validated by the server (see server/src/validate.js).

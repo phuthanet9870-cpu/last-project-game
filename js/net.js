@@ -81,6 +81,7 @@ function netJoin(room) {
 async function netConnect(room) {
   if (NET.want !== room) return;
   if (NET.dirty) await netFlush(true);                 // the server needs a stored character before it lets us in
+  for (let i = 0; NET.inflight && i < 60; i++) await new Promise(r => setTimeout(r, 100));     // ...and the save that is already on its way must have landed
   if (NET.want !== room) return;
   let ws; try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws?room=' + encodeURIComponent(room) + '&t=' + encodeURIComponent(NET.tok)); } catch (e) { return; }
   NET.ws = ws;
