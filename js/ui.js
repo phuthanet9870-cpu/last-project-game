@@ -57,6 +57,14 @@ function updateHUD() {
   set(12, P.pcd, 5, false, P.potions);
   // floor info
   if (G) {
+    if (G.tiles) {
+      $('floorName').textContent = G.hub ? '🛡 บังเกอร์ศูนย์รวม' : `${G.map.id}. ${G.map.th} · Lv.${G.floor}` + (G.tor ? ` · 🔥T${G.tor}` : '');
+      $('progBar').style.width = '0%';
+      $('objective').textContent = G.hub ? 'พื้นที่ปลอดภัย — เหยียบแท่นเพื่อใช้งาน · หุ่นซ้อมวัด DPS' : `${REGIONS[G.map.region].th} · ฆ่าแล้ว ${G.killed} · มอนสเตอร์เกิดใหม่ · N = แผนที่`;
+      const b = G.bossE; $('bossBar').style.display = b && !b.dead ? 'block' : 'none';
+      if (b && !b.dead) { $('bossName').textContent = `${b.name}  ·  ขั้น ${b.ph}`; $('bossFill').style.width = Math.max(0, b.hp / b.max * 100) + '%'; }
+      if ((hudT -= 1) <= 0) { hudT = 6; $('buffs').innerHTML = P.buffs.map(b => `<div class="buff" style="border-color:${b.col || '#888'};color:${b.col || '#fff'}">${b.n} ${Math.ceil(b.t)}s</div>`).join('') + (P.shield > 0 ? `<div class="buff" style="border-color:#e9e0f7">🛡 ${fmt(P.shield)}</div>` : ''); }
+    } else {
     $('floorName').textContent = (G.rift ? `🌀 Rift ${G.rift.lvl}` : `ชั้น ${G.floor}`) + ` · ${G.zone.th}` + (G.tor ? ` · 🔥T${G.tor}` : '');
     const prog = G.boss ? (G.bossDone ? 1 : 0) : G.total ? G.killed / G.total : 0;
     $('progBar').style.width = Math.min(100, prog * (G.boss ? 100 : 100 / .7)) + '%';
@@ -73,6 +81,7 @@ function updateHUD() {
     if ((hudT -= 1) <= 0) { hudT = 6;
       $('buffs').innerHTML = P.buffs.map(b => `<div class="buff" style="border-color:${b.col || '#888'};color:${b.col || '#fff'}">${b.n} ${Math.ceil(b.t)}s</div>`).join('') + (P.shield > 0 ? `<div class="buff" style="border-color:#e9e0f7">🛡 ${fmt(P.shield)}</div>` : '');
     }
+    }
   }
 }
 
@@ -84,7 +93,7 @@ function togglePanel(n) { if (panel === n) closePanel(); else if (!panel || true
 function refreshPanel() { if (panel === 'inv' || panel === 'skills') renderPanel(); }
 function renderPanel() {
   hideTip();
-  if (panel === 'inv') renderInv(); else if (panel === 'skills') renderSkills(); else if (panel === 'pause') renderPause();
+  if (panel === 'inv') renderInv(); else if (panel === 'skills') renderSkills(); else if (panel === 'pause') renderPause(); else if (panel === 'warp') renderWarp(); else if (panel === 'map') renderMapPanel();
 }
 function head(t) { return `<div class="ptitle"><h2>${t}</h2><button class="x" onclick="closePanel()">✕ ปิด</button></div>`; }
 
@@ -288,6 +297,7 @@ function renderPause() {
   const cps = []; for (let f = 1; f <= P.maxFloor; f += 5) cps.push(f);
   $('panelBody').innerHTML = head('⚙ เมนู') + `<div class="pauselist">
     <button class="btn" onclick="closePanel()">▶ เล่นต่อ</button>
+    <div class="cpgrid"><button class="btn gold" onclick="startHub()">🛡 กลับบังเกอร์</button><button class="btn gold" onclick="openPanel('warp')">🌀 วาร์ปไปแมพฟาร์ม (V)</button>${G && G.tiles && !G.hub ? `<button class="btn" onclick="openPanel('map')">🗺 แผนที่ (N)</button>` : ''}</div>
     <div><div class="title2">เดินทางไปชั้น (เช็คพอยต์ที่เคยถึง) — ฟาร์มชั้นที่เหมาะกับบิลด์</div><div class="cpgrid">${cps.map(f => `<button class="btn mini ${G && 1 + 5 * Math.floor((G.floor - 1) / 5) === f ? 'on' : ''}" onclick="travelTo(${f})">ชั้น ${f}${f % 5 === 1 && f > 1 ? '' : ''}</button>`).join('')}</div>
     <div style="font-size:11px;color:#778;margin-top:4px">บอสอยู่ที่ชั้น 5, 10, 15, 20… (ทุก 5 ชั้น) · ถึงชั้นสูงสุดแล้ว: ${P.maxFloor}</div></div>
     <div><div class="title2">🔥 ระดับความยาก Torment — ศัตรูแข็งขึ้น แต่ XP ทอง และของดรอปดีขึ้น (มีผลทันที เริ่มชั้นนี้ใหม่)</div>
@@ -305,14 +315,36 @@ function renderPause() {
     <button class="btn red" onclick="toTitle()">🚪 บันทึกและกลับหน้าหลัก</button></div>`;
 }
 
+/* ---------- warp + world map ---------- */
+function renderWarp() {
+  const cur = G && G.map ? G.map.id : 0;
+  const col = r => `<div class="wcol" style="--c:${REGIONS[r].col}"><h3>${REGIONS[r].th}<small>${REGIONS[r].n}</small></h3>${MAPS.filter(m => m.region === r).map(m => {
+    const lv = mapLv(m), hard = lv > P.level + 6, easy = lv < P.level - 14;
+    return `<div class="wcard ${cur === m.id ? 'here' : ''} ${hard ? 'hard' : ''} ${easy ? 'easy' : ''}" onclick="startMap(${m.id})"><div class="wh"><b>${m.id}. ${m.th}</b><span>Lv.${lv}</span></div><div class="wn">${m.n} · ${m.W}×${m.H}</div><div class="wm">${m.mobs.map(x => ET[x].n).join(' · ')}${m.boss ? ' <i>👑 บอส</i>' : ''}</div></div>`;
+  }).join('')}</div>`;
+  $('panelBody').innerHTML = head('🌀 ประตูมิติ — เลือกแมพฟาร์ม (เดินทางฟรี)') + `<div style="margin:6px 0 10px"><button class="btn gold" onclick="startHub()">🛡 บังเกอร์ศูนย์รวม (ปลอดภัย)</button> <span style="font-size:12px;color:#99a">มอนสเตอร์เกิดใหม่เรื่อยๆ · ยิ่งเลเวลแมพสูง ยิ่งได้ XP/ไอเทมดี · 🟥 = อันตรายเกินเลเวลคุณ</span></div><div class="wgrid">${REGION_ORDER.map(col).join('')}</div>`;
+}
+function renderMapPanel() {
+  if (!G || !G.tiles) { closePanel(); return; }
+  const nm = G.hub ? 'บังเกอร์' : `${G.map.id}. ${G.map.th} (${G.map.n})`;
+  $('panelBody').innerHTML = head('🗺 แผนที่ — ' + nm) + `<canvas id="bigmap" style="width:100%;max-height:70vh;image-rendering:pixelated;background:#000;border:1px solid #444"></canvas><div style="font-size:12px;color:#99a;margin-top:6px">🟩 คุณ · 🟥 มอนสเตอร์ · 🟨 ช่องว่าง/อีเวนต์ · 🔵 แท่นวาร์ป/ประตู · 👑 บอส</div>`;
+  const cv = $('bigmap'), Z = Math.max(2, Math.min(6, Math.floor(1100 / G.TW)));
+  cv.width = G.TW * Z; cv.height = G.TH * Z; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(G.mini, 0, 0, cv.width, cv.height);
+  const px = v => v / TS * Z;
+  for (const e of G.enemies) { if (e.dummy) continue; x.fillStyle = e.gob ? '#ffd34d' : e.boss ? '#ff40ff' : e.champ ? '#ffb030' : '#e04040'; const s = e.boss ? 9 : e.champ ? 4 : 2; x.fillRect(px(e.x) - s / 2, px(e.y) - s / 2, s, s); }
+  for (const pr of G.props) { x.fillStyle = pr.used ? '#555' : pr.k === 'chest' ? '#e08a40' : SHRINES[pr.type].col; x.fillRect(px(pr.x) - 3, px(pr.y) - 3, 6, 6); }
+  for (const pd of (G.pads || [])) { x.fillStyle = pd.col; x.beginPath(); x.arc(px(pd.x), px(pd.y), 5, 0, TAU); x.fill(); x.strokeStyle = '#000'; x.stroke(); }
+  x.fillStyle = '#5aff8a'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.arc(px(P.x), px(P.y), 6, 0, TAU); x.fill(); x.stroke();
+}
+
 /* ---------- death / title ---------- */
-function setTor(t) { P.tor = t; closePanel(); const f = G.rift ? G.rift.ret : G.floor; startFloor(f); }
-function showDeath() { $('deadTxt').textContent = `ชั้น ${G.floor} · ${G.zone.th} — คุณจะเริ่มใหม่ที่ชั้น ${1 + 5 * Math.floor((G.floor - 1) / 5)} (ไอเทมและเลเวลยังอยู่)`; $('dead').classList.remove('hidden'); }
+function setTor(t) { P.tor = t; closePanel(); goWhere(whereNow()); }
+function showDeath() { if (G.tiles) { $('deadTxt').textContent = `${G.hub ? 'บังเกอร์' : G.map.th} — คุณจะถูกส่งกลับบังเกอร์ (ไอเทมและเลเวลยังอยู่)`; $('dead').classList.remove('hidden'); return; } $('deadTxt').textContent = `ชั้น ${G.floor} · ${G.zone.th} — คุณจะเริ่มใหม่ที่ชั้น ${1 + 5 * Math.floor((G.floor - 1) / 5)} (ไอเทมและเลเวลยังอยู่)`; $('dead').classList.remove('hidden'); }
 function hideDeath() { $('dead').classList.add('hidden'); }
 function toTitle() { saveGame(); closePanel(); mode = 'title'; G = null; $('title').classList.remove('hidden'); $('hud').style.display = 'none'; renderTitle(); }
 function startPlaying() {
   $('title').classList.add('hidden'); $('hud').style.display = ''; mode = 'play'; slotKey = '';
-  startFloor(P.cp || 1);
+  startHub();
   toast('คลิกซ้ายโจมตี · กด T เพื่อเรียนสกิลเมื่อได้แต้ม · F ดื่มยา', '#cde');
 }
 function renderTitle() {

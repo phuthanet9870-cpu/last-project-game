@@ -83,8 +83,8 @@ function drawWeapon(c, cls, x, y, a) {
 
 /* ---------------- entities ---------------- */
 function drawEnemy(e) {
-  const c = lx, {x, y, r} = e, acc = G.zone.acc;
-  const key = e.boss ? e.bid : e.type, set = monsterSprite(key, acc);
+  const c = lx, {x, y, r} = e, acc = e.eacc || G.zone.acc;
+  const key = e.boss ? e.bid : (e.spr || e.type), set = monsterSprite(key, acc);
   const sc = e.boss ? (SPR_SCALE[e.bid] || 1.3) : e.champ ? 1.25 : (SPR_SCALE[key] || 1);
   const fy = y + r * .75;
   c.fillStyle = 'rgba(0,0,0,.42)'; ell(c, x, fy, r * 1.05, r * .42); c.fill();
@@ -113,6 +113,7 @@ function drawEnemy(e) {
     if (e.shield > 0) { c.fillStyle = '#b0b8ff'; c.fillRect(bx, by - PS, Math.round(w * Math.min(1, e.shield / e.max) / PS) * PS, PS); }
   }
   if (e.gob) { c.strokeStyle = '#ffd34d'; c.lineWidth = 3; c.globalAlpha = .8; ell(c, x, fy, r + 7 + Math.sin(G.t * 8) * 2, (r + 7) * .42); c.stroke(); c.globalAlpha = 1; LABELS.push({x, y: top - 14, t: '💰 Treasure Imp', col: '#ffd34d'}); }
+  if (e.dummy) LABELS.push({x, y: top - 14, t: `🎯 หุ่นซ้อม · DPS ${fmt(G.dps || 0)}`, col: '#ffd34d'});
   if (e.champ) LABELS.push({x, y: top - 14, t: e.aff.map(a => EAFFIX[a].n).join(' ') + ' ' + e.name, col: EAFFIX[e.aff[0]].c});
 }
 function drawPlayer() {
@@ -163,6 +164,14 @@ function drawPillar(o) {
   c.fillStyle = side; ell(c, o.x, by, rx, ry); c.fill();
   c.fillStyle = top; ell(c, o.x, by - h, rx, ry); c.fill();
   c.strokeStyle = z.acc; c.globalAlpha = .5; c.lineWidth = PS * .7; ell(c, o.x, by - h, rx, ry); c.stroke(); c.globalAlpha = 1;
+}
+function drawPad(p) {
+  const c = lx, pulse = .5 + .5 * Math.sin(G.t * 3 + p.x), px = Math.round(p.x / PS) * PS, py = Math.round(p.y / PS) * PS, on = G.padIn === p;
+  c.globalAlpha = .22 + .2 * pulse + (on ? .2 : 0); c.fillStyle = p.col; ell(c, p.x, p.y + 4, 40 + pulse * 5, 17); c.fill();
+  c.globalAlpha = .9; c.strokeStyle = p.col; c.lineWidth = PS; ell(c, p.x, p.y + 4, 34, 14); c.stroke(); ell(c, p.x, p.y + 4, 22 + pulse * 3, 9); c.stroke(); c.globalAlpha = 1;
+  c.fillStyle = '#1a1c24'; c.fillRect(px - PS * 3, py - PS * 3, PS * 6, PS * 4); c.fillStyle = p.col; c.fillRect(px - PS * 2, py - PS * 8 - Math.round(pulse * PS), PS * 4, PS * 5); c.fillStyle = '#fff'; c.fillRect(px - PS, py - PS * 8 - Math.round(pulse * PS), PS, PS * 2);
+  const near = dist(p.x, p.y, P.x, P.y) < 330;
+  if (near || G.hub) LABELS.push({x: p.x, y: p.y - 64, t: (p.icon ? p.icon + ' ' : '') + p.n, col: p.col});
 }
 function drawProp(p) {
   const c = lx, px = Math.round(p.x / PS) * PS, py = Math.round(p.y / PS) * PS, near = dist(p.x, p.y, P.x, P.y) < 260;
@@ -216,8 +225,8 @@ function render() {
   const g = lx; g.setTransform(1 / PS, 0, 0, 1 / PS, 0, 0); g.imageSmoothingEnabled = false; g.clearRect(0, 0, W + PS, H + PS);
   g.save(); g.translate(ox, oy);
   LABELS.length = 0;
-  g.drawImage(G.bg, 0, 0, G.bg.width * PS, G.bg.height * PS);
   const vx0 = cam.x - W / 2 - 100, vx1 = cam.x + W / 2 + 100, vy0 = cam.y - H / 2 - 100, vy1 = cam.y + H / 2 + 140;
+  if (G.tiles) drawChunks(g, vx0, vy0, vx1, vy1); else g.drawImage(G.bg, 0, 0, G.bg.width * PS, G.bg.height * PS);
   const vis = o => o.x > vx0 && o.x < vx1 && o.y > vy0 && o.y < vy1;
   g.fillStyle = 'rgba(0,0,0,.35)'; for (const k of G.corpses) if (vis(k)) { ell(g, k.x, k.y + 6, 9, 4); g.fill(); }
   if (G.portal) { const p = G.portal; g.save(); g.translate(p.x, p.y); for (let i = 0; i < 4; i++) { g.strokeStyle = `rgba(120,230,255,${.85 - i * .15})`; g.lineWidth = 5; g.beginPath(); g.ellipse(0, -20, 34 - i * 7 + Math.sin(G.t * 3 + i) * 2, 56 - i * 10, 0, 0, TAU); g.stroke(); } g.fillStyle = 'rgba(160,240,255,.3)'; g.beginPath(); g.ellipse(0, -20, 28, 48, 0, 0, TAU); g.fill(); g.restore(); }
@@ -235,6 +244,7 @@ function render() {
     else { g.save(); g.translate(t.x, t.y); g.rotate(t.a); g.globalAlpha = .15 + .35 * k; g.fillStyle = t.col; g.fillRect(0, -t.w / 2, t.len * Math.min(1, k * 3), t.w); g.globalAlpha = .75; g.strokeStyle = t.col; g.lineWidth = PS; g.strokeRect(0, -t.w / 2, t.len, t.w); g.restore(); }
     g.globalAlpha = 1;
   }
+  if (G.pads) for (const pd of G.pads) if (vis(pd)) drawPad(pd);
   for (const pr of G.props) if (vis(pr)) drawProp(pr);
   for (const d of G.drops) if (vis(d)) drawDrop(d);
   // y-sorted entities incl. pillars
@@ -292,6 +302,10 @@ function render() {
       const a = Math.atan2(sy2 - H / 2, sx2 - W / 2), ex = clamp(W / 2 + Math.cos(a) * W, 40, W - 40), ey = clamp(H / 2 + Math.sin(a) * H, 40, H - 40);
       c.save(); c.translate(ex, ey); c.rotate(a); c.fillStyle = '#7ae6ff'; c.strokeStyle = '#000'; c.lineWidth = 3; c.beginPath(); c.moveTo(16, 0); c.lineTo(-10, -11); c.lineTo(-10, 11); c.closePath(); c.stroke(); c.fill(); c.restore();
     }
+  }
+  if (G.tiles) {   // cave darkness: light pooled around the player
+    const sx3 = P.x - cam.x + W / 2 - sx, sy3 = P.y - cam.y + H / 2 - sy, R3 = Math.max(W, H) * (G.hub ? .95 : .72), k = G.hub ? .38 : .62;
+    const gr = c.createRadialGradient(sx3, sy3, R3 * .28, sx3, sy3, R3); gr.addColorStop(0, 'rgba(4,3,10,0)'); gr.addColorStop(1, `rgba(4,3,10,${k})`); c.fillStyle = gr; c.fillRect(0, 0, W, H);
   }
   if (P.hp < P.maxHp * .3 || P.hitT > 0) { const gr = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .7); gr.addColorStop(0, 'rgba(180,0,0,0)'); gr.addColorStop(1, `rgba(180,0,0,${P.hitT > 0 ? .45 : .3 + Math.sin(G.t * 6) * .1})`); c.fillStyle = gr; c.fillRect(0, 0, W, H); }
   if (G.flash > 0) { c.fillStyle = `rgba(255,255,255,${G.flash})`; c.fillRect(0, 0, W, H); }

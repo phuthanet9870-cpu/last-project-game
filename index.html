@@ -32,6 +32,8 @@
   <div id="menuBtns">
     <button onclick="togglePanel('inv')">🎒 กระเป๋า <kbd>I</kbd></button>
     <button onclick="togglePanel('skills')">📖 สกิล <kbd>T</kbd><i id="ptsDot"></i></button>
+    <button onclick="if(G&&G.tiles)togglePanel('map')">🗺 แผนที่ <kbd>N</kbd></button>
+    <button onclick="togglePanel('warp')">🌀 วาร์ป <kbd>V</kbd></button>
     <button onclick="openPanel('pause')">⚙ เมนู <kbd>Esc</kbd></button>
   </div>
   <div id="toasts"></div>
@@ -61,7 +63,9 @@
 <script src="js/balance.js"></script>
 <script src="js/items.js"></script>
 <script src="js/sprites.js"></script>
+<script src="js/maps.js"></script>
 <script src="js/game.js"></script>
+<script src="js/world.js"></script>
 <script src="js/render.js"></script>
 <script src="js/ui.js"></script>
 <script>detectTouch();</script>

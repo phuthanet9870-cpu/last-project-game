@@ -90,7 +90,7 @@ function mHat(t, vol) {
   s.connect(f); f.connect(g); g.connect(MUS.mg); s.start(t); s.stop(t + .06);
 }
 function musicStep(t) {
-  const boss = G && G.bossE && !G.bossE.dead, z = boss ? MBOSS : MZ[Math.max(0, ZONES.indexOf(G.zone))] || MZ[0];
+  const boss = G && G.bossE && !G.bossE.dead, z = boss ? MBOSS : MZ[G.zone.mi != null ? G.zone.mi : Math.max(0, ZONES.indexOf(G.zone))] || MZ[0];
   const st = MUS.step, inten = MUS.inten, sd = 60 / z.bpm / 4, deg = z.prog[MUS.bar % z.prog.length];
   if (st === 0) {          // pad: root–third–fifth, one bar long
     const lp = AU.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700 + inten * 900; lp.connect(MUS.mg);
@@ -140,6 +140,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') { if (panel) closePanel(); else if (mode === 'play') openPanel('pause'); return; }
   if (e.code === 'KeyI') togglePanel('inv');
   else if (e.code === 'KeyT' || e.code === 'KeyK') togglePanel('skills');
+  else if (e.code === 'KeyN') { if (G && G.tiles) togglePanel('map'); }
+  else if (e.code === 'KeyV') { if (G) togglePanel('warp'); }
   if (mode !== 'play' || panel) return;
   if (e.code === 'Space') playerDash();
   if (e.code === 'KeyF') usePotion();
@@ -225,7 +227,7 @@ function later(t, fn) { G.timers.push({t, fn}); }
 /* ---------------- player ---------------- */
 function newPlayer(cls) {
   P = {cls, level: 1, xp: 0, pts: 0, gold: 0, skills: {}, pass: {}, slots: Array(10).fill(null), inv: [], eq: {},
-    potions: 3, kills: 0, maxFloor: 1, cp: 1, presets: [null, null, null], tor: 0, torMax: 0, bossClaimed: {}, riftBest: 0, para: 0, pxp: 0, ppts: 0, pstat: {}, x: 0, y: 0, r: 13, hp: 1, mana: 1, vx: 0, vy: 0,
+    potions: 3, kills: 0, maxFloor: 1, cp: 1, presets: [null, null, null], tor: 0, torMax: 0, lastMap: 0, bossClaimed: {}, riftBest: 0, para: 0, pxp: 0, ppts: 0, pstat: {}, x: 0, y: 0, r: 13, hp: 1, mana: 1, vx: 0, vy: 0,
     cd: {}, cdMax: {}, bcd: 0, dashCd: 0, buffs: [], shield: 0, invT: 0, divine: 0, hitT: 0, pcd: 0, potProg: 0,
     spin: null, dash: null, face: 0, castT: 0, s: null};
   const first = CLASSES[cls].skills[0];
@@ -236,10 +238,10 @@ function newPlayer(cls) {
 function saveGame() {
   if (!P) return;
   try {
-    const {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, presets, tor, torMax, bossClaimed, riftBest, para, pxp, ppts, pstat} = P;
-    const cp = G && !G.rift ? 1 + 5 * Math.floor((G.floor - 1) / 5) : P.cp;
+    const {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, presets, tor, torMax, bossClaimed, riftBest, para, pxp, ppts, pstat, lastMap} = P;
+    const cp = G && !G.rift && !G.tiles ? 1 + 5 * Math.floor((G.floor - 1) / 5) : P.cp;
     P.cp = cp;
-    localStorage.setItem(SAVE_KEY, JSON.stringify({v: 1, P: {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, cp, presets, tor, torMax, bossClaimed, riftBest, para, pxp, ppts, pstat}, settings: SETTINGS}));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({v: 1, P: {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, cp, presets, tor, torMax, bossClaimed, riftBest, para, pxp, ppts, pstat, lastMap}, settings: SETTINGS}));
   } catch (e) {}
 }
 function loadSave() {
@@ -354,7 +356,7 @@ function mkEnemy(type, x, y, o = {}) {
   const champ = !!o.champ;
   const e = {type, x, y, r: t.r * (champ ? 1.35 : 1), hp: 0, max: 0, dmg: dmgBase(f) * t.dmg * (champ ? 1.4 : 1),
     spd: t.spd * (champ ? 1.08 : 1), ai: t.ai, col: mixCol(t.col, G.zone.acc, .3), st: {}, atk: 0, acd: rnd(0, 1.2),
-    pack: o.pack || 0, aggro: false, aggroR: 560, hitT: 0, champ, aff: o.aff || [], add: !!o.add, face: 0, xp: t.xp, shield: 0, name: t.n, dotAcc: 0, dotT: .5};
+    pack: o.pack || 0, aggro: false, aggroR: 560, hitT: 0, champ, aff: o.aff || [], add: !!o.add, face: 0, xp: t.xp, shield: 0, name: t.n, dotAcc: 0, dotT: .5, spr: t.spr || type, eacc: t.acc || null};
   e.max = e.hp = hpBase(f) * t.hp * (champ ? 5.5 : 1);
   if (champ) { e.xp *= 6; if (e.aff.includes('shielded')) e.shield = e.max * .6; }
   if (e.aff.includes('swift')) e.spd *= 1.45;
@@ -401,6 +403,7 @@ function spawnBoss(f) {
   G.enemies.push(e); G.bossE = e; G.total = 1;
 }
 function pushOut(e) {
+  if (G.tiles) { resolveObs(e, e.r); return; }
   for (const o of G.obs) { const d = dist(e.x, e.y, o.x, o.y); if (d < o.r + e.r) { const a = Math.atan2(e.y - o.y, e.x - o.x); e.x = o.x + Math.cos(a) * (o.r + e.r + 1); e.y = o.y + Math.sin(a) * (o.r + e.r + 1); } }
   e.x = clamp(e.x, WALL + e.r * .5, G.w - WALL - e.r * .5); e.y = clamp(e.y, WALL + e.r * .9, G.h - WALL - e.r * .5);
 }
@@ -417,9 +420,9 @@ function playerDie() {
   sfx('boom'); showDeath();
 }
 function respawn() {
-  const cp = G.rift ? G.rift.ret : 1 + 5 * Math.floor((G.floor - 1) / 5);
+  const cp = G.rift ? G.rift.ret : G.tiles ? 'hub' : 1 + 5 * Math.floor((G.floor - 1) / 5);
   P.buffs = []; recalc(); P.hp = P.maxHp; P.mana = P.maxMana; P.potions = 3; P.shield = 0; P.invT = 2; P.cd = {}; P.bcd = 0;
-  mode = 'play'; hideDeath(); startFloor(cp);
+  mode = 'play'; hideDeath(); goWhere(cp);
 }
 
 /* ---------------- floor events: shrines, cursed chests, treasure imp ---------------- */
@@ -460,7 +463,7 @@ function goblinAI(e, dt) {
   pushOut(e);
 }
 function activateProp(p) {
-  p.used = true;
+  p.used = true; if (G.tiles) p.rt = G.t + (p.k === 'chest' ? 420 : 240);
   if (p.k === 'shrine') {
     const S = SHRINES[p.type]; addBuff(S.buff); sfx('level');
     toast(`⛩ ${S.n}: ${S.buff.n} ${S.buff.dur} วิ`, S.col); vfxRing(p.x, p.y, 120, S.col, .6, 7); burst(p.x, p.y, S.col, 24, 200, .8, 3);
@@ -504,7 +507,7 @@ function riftMuts(lvl) {      // same mutators for everyone on a given day
   return out;
 }
 function startRift(lvl) {
-  const ret = G && G.rift ? G.rift.ret : (G ? G.floor : P.cp || 1);
+  const ret = G ? whereNow() : P.cp || 1;
   const f = Math.max(5, P.maxFloor + 2 * (lvl - 1));
   P.buffs = []; recalc(); P.hp = P.maxHp; P.mana = P.maxMana; P.cd = {};
   closePanel(); mode = 'play';
@@ -513,7 +516,7 @@ function startRift(lvl) {
 function exitRift(won) {
   const ret = G.rift.ret;
   mode = 'play'; P.hp = Math.min(P.maxHp, P.hp + P.maxHp * .3);
-  startFloor(ret);
+  goWhere(ret);
   if (won === false) toast('⏱ Rift ล้มเหลว — หมดเวลา', '#ff8a8a');
 }
 function riftLoot(e) {
@@ -651,10 +654,11 @@ function hurtEnemy(e, d, crit, el, o = {}) {
   if (e.hp <= 0) return;
   if (e.shield > 0) { const a = Math.min(e.shield, d); e.shield -= a; d -= a; if (d <= 0) { ftext(e.x, e.y - e.r, '🛡', '#b0b8ff', 12); fxPlay('hit', e.x, e.y - e.r * .6, .6, .25); return; } }
   e.hp -= d; e.hitT = crit ? .17 : .11; e.aggro = true;
+  if (e.dummy && G.dmgLog) G.dmgLog.push([G.t, d]);
   if (e.pack) for (const x of G.enemies) if (x.pack === e.pack) x.aggro = true;
   const dot = o.src === 'dot';
   // knockback away from the player — heavier hits and crits fly further
-  const heavy = e.boss ? 0 : (e.ai === 'brute' || e.champ) ? .45 : 1;
+  const heavy = (e.boss || e.dummy) ? 0 : (e.ai === 'brute' || e.champ) ? .45 : 1;
   if (heavy && !dot) { const a = angTo(P.x, P.y, e.x, e.y), f = (crit ? 360 : 220) * heavy * (o.kb || 1); e.kx = (e.kx || 0) + Math.cos(a) * f; e.ky = (e.ky || 0) + Math.sin(a) * f; }
   const ec = ELEM[el] ? ELEM[el].c : '#fff';
   ftext(e.x + rnd(-8, 8), e.y - e.r - 14, fmt(d) + (crit ? '!' : ''), crit ? '#ffe14d' : (el === 'phys' ? '#fff' : ec), crit ? 32 : 13);
@@ -710,7 +714,10 @@ function killEnemy(e) {
   if (e.boss) { if (G.rift) riftLoot(e); else bossLoot(e); }
   else if (e.champ) { for (let i = 0; i < ri(2, 3); i++) dropAt(e.x, e.y, genItem(il, {min: 1, boost: 3 * tb, mf: s.mf + tmf})); }
   else if (Math.random() < .09 + (s.mf + tmf) / 4000) dropAt(e.x, e.y, genItem(il, {boost: tb, mf: s.mf + tmf}));
-  if (e.boss) {
+  if (e.boss && G.tiles) {
+    banner('🏆 พิชิตบอสประจำแมพ!', e.name + ' · เกิดใหม่ใน 5 นาที', true); sfx('level'); shake(18); G.flash = .55;
+    if (G.mapBoss) { G.mapBoss.t = 300; G.mapBoss.e = null; } G.bossE = null; G.eprojs.length = 0; G.tele.length = 0; G.beams.length = 0;
+  } else if (e.boss) {
     G.bossDone = true; openPortal(e.x, e.y); if (!G.rift) P.maxFloor = Math.max(P.maxFloor, f + 1);
     banner('🏆 พิชิตบอส!', e.name, true); sfx('level'); shake(18); G.flash = .55;
     for (const x of G.enemies) if (x !== e && x.hp > 0) { x.hp = 0; x.dead = true; burst(x.x, x.y, x.col, 8, 150, .5, 3); }
@@ -726,7 +733,8 @@ function bossLoot(e) {
   for (let i = 0; i < 4; i++) dropAt(e.x, e.y, genItem(f + 1, {min: 1, boost: 3 * tb}));
   for (let i = 0; i < 6; i++) dropAt(e.x, e.y, null, {gold: Math.round(ri(20, 50) * Math.pow(1.13, G.floor) * (1 + P.s.gf / 100) * torGold())});
   // first kill of each boss floor = bonus skill point; clearing the top Torment tier unlocks the next
-  if (!P.bossClaimed[G.floor]) { P.bossClaimed[G.floor] = 1; P.pts++; toast('⭐ พิชิตบอสครั้งแรก — ได้แต้มสกิลโบนัส +1', '#ffe14d'); }
+  const bk = G.map ? 'm' + G.map.id : G.floor;
+  if (!P.bossClaimed[bk]) { P.bossClaimed[bk] = 1; P.pts++; toast('⭐ พิชิตบอสครั้งแรก — ได้แต้มสกิลโบนัส +1', '#ffe14d'); }
   if (G.floor >= 10 && (P.tor || 0) === (P.torMax || 0) && P.torMax < 10) { P.torMax++; toast(`🔥 ปลดล็อกความยาก Torment ${P.torMax}! (เมนู Esc)`, '#ff9a50'); }
 }
 function openPortal(x, y) { G.portal = {x, y}; G.portalOpen = true; sfx('portal'); }
@@ -829,6 +837,7 @@ const KIND = {
     const ox = P.x, oy = P.y;
     explode(ox, oy, q.radius, q.coef, q.el); burst(ox, oy, q.col, 18, 180, .5, 3);
     P.x = t.x; P.y = t.y; resolveObs(P, P.r); P.x = clamp(P.x, WALL + 10, G.w - WALL - 10); P.y = clamp(P.y, WALL + 14, G.h - WALL - 10);
+    if (G.tiles && !losClear(ox, oy, P.x, P.y)) { P.x = ox; P.y = oy; }
     explode(P.x, P.y, q.radius * .8, q.coef * .6, q.el); P.invT = Math.max(P.invT, .2); sfx('cast');
   },
   step(q) {
@@ -912,6 +921,7 @@ function hitTarget(e, t, dmg) {
 
 /* ---------------- movement helpers ---------------- */
 function resolveObs(o, r) {
+  if (G.tiles) { resolveTiles(o, r * .85); o.x = clamp(o.x, r, G.w - r); o.y = clamp(o.y, r, G.h - r); return; }
   for (const ob of G.obs) {
     const d = dist(o.x, o.y, ob.x, ob.y), m = ob.r + r;
     if (d < m) { const a = d < .01 ? 0 : Math.atan2(o.y - ob.y, o.x - ob.x); o.x = ob.x + Math.cos(a) * (m + .5); o.y = ob.y + Math.sin(a) * (m + .5); }
@@ -919,8 +929,11 @@ function resolveObs(o, r) {
   o.x = clamp(o.x, WALL + r * .5, G.w - WALL - r * .5); o.y = clamp(o.y, WALL + r * .9, G.h - WALL - r * .5);
 }
 function moveTo(e, tx, ty, sp, dt) {
-  const a = angTo(e.x, e.y, tx, ty); e.face = a;
+  let a = angTo(e.x, e.y, tx, ty);
+  if (G.tiles && !losClear(e.x, e.y, tx, ty)) { const n = flowNext(e); if (n) a = angTo(e.x, e.y, n.x, n.y); }
+  e.face = a;
   e.x += Math.cos(a) * sp * dt; e.y += Math.sin(a) * sp * dt;
+  if (G.tiles) resolveObs(e, e.r);
 }
 
 /* ---------------- enemy AI ---------------- */
@@ -944,9 +957,15 @@ function tickStatus(e, dt) {
 function updateEnemy(e, dt) {
   e.hitT = Math.max(0, e.hitT - dt);
   if (e.kx || e.ky) { e.x += e.kx * dt; e.y += e.ky * dt; const dc = Math.pow(.0008, dt); e.kx *= dc; e.ky *= dc; if (Math.abs(e.kx) + Math.abs(e.ky) < 8) e.kx = e.ky = 0; pushOut(e); }
+  if (e.dummy) { e.hp = e.max; e.st = {}; e.kx = e.ky = 0; return; }
   tickStatus(e, dt);
   if (e.dead) return;
-  if (e.boss) { bossAI(e, dt); return; }
+  if (e.boss) {
+    if (e.sleep) { if (dist(e.x, e.y, P.x, P.y) < 780) { e.sleep = false; G.bossE = e; banner('⚠ ' + e.name, G.bossDef.th, true); sfx('boss'); shake(10); } else return; }
+    else if (G.tiles && dist(e.x, e.y, P.x, P.y) > 1600) { e.sleep = true; e.hp = e.max; e.x = e.home.x; e.y = e.home.y; e.ph = 1; e.dash = null; e.spiral = null; G.bossE = null; G.eprojs.length = 0; toast('บอสกลับไปหลับใหม่…', '#aaa'); return; }
+    bossAI(e, dt); return;
+  }
+  if (G.tiles && e.aggro && !e.gob && dist(e.x, e.y, P.x, P.y) > 1000) e.aggro = false;
   if (e.ai === 'goblin') { goblinAI(e, dt); return; }
   if (e.st.stun) return;
   const sp = e.spd * (e.st.chill ? .55 : 1) * (e.st.blind ? .75 : 1);
@@ -1130,6 +1149,7 @@ function update(dt) {
     P.vx += (ix * sp - P.vx) * Math.min(1, dt * 14); P.vy += (iy * sp - P.vy) * Math.min(1, dt * 14);
     P.x += P.vx * dt; P.y += P.vy * dt; resolveObs(P, P.r);
   }
+  if (G.tiles) updateFlow();
   P.face = aimA();
   if (P.spin) {
     const sp = P.spin; sp.t -= dt; sp.tk -= dt; sp.ang += dt * 16;
@@ -1178,7 +1198,7 @@ function update(dt) {
     }
     p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
     if (p.pulse) { p.pt += dt; if (p.pt >= p.pulse.every) { p.pt = 0; const rad = p.pulse.radius * areaMul(); vfxRing(p.x, p.y, rad, p.col, .25, 3); for (const e of enemiesIn(p.x, p.y, rad)) strike(e, p.pulse.coef, p.el, p.st, {noProc: true}); } }
-    let dead = p.life <= 0 || p.x < 0 || p.y < 0 || p.x > G.w || p.y > G.h;
+    let dead = p.life <= 0 || p.x < 0 || p.y < 0 || p.x > G.w || p.y > G.h || (G.tiles && shotBlockedXY(p.x, p.y));
     if (!dead && p.coef > 0) for (const e of G.enemies) {
       if (e.hp <= 0 || p.hit.has(e)) continue;
       if (dist(p.x, p.y, e.x, e.y) < p.r + e.r) {
@@ -1199,7 +1219,7 @@ function update(dt) {
     const p = G.eprojs[i];
     if (p.hom) { const cur = Math.atan2(p.vy, p.vx), want = angTo(p.x, p.y, P.x, P.y), df = clamp(angDiff(want, cur), -p.hom * dt, p.hom * dt); p.vx = Math.cos(cur + df) * p.spd; p.vy = Math.sin(cur + df) * p.spd; }
     p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
-    if (p.life <= 0 || p.x < -20 || p.y < -20 || p.x > G.w + 20 || p.y > G.h + 20) { G.eprojs.splice(i, 1); continue; }
+    if (p.life <= 0 || p.x < -20 || p.y < -20 || p.x > G.w + 20 || p.y > G.h + 20 || (G.tiles && shotBlockedXY(p.x, p.y))) { G.eprojs.splice(i, 1); continue; }
     if (dist(p.x, p.y, P.x, P.y) < p.r + P.r * .7) { hurtPlayer(p.dmg, null); G.eprojs.splice(i, 1); }
   }
   // telegraphs
@@ -1219,15 +1239,16 @@ function update(dt) {
     if (b.t >= b.dur) G.beams.splice(i, 1);
   }
   // enemies / minions
-  for (const e of G.enemies) updateEnemy(e, dt);
+  if (G.tiles) { for (const e of G.enemies) { if (!e.boss && (Math.abs(e.x - P.x) > 1500 || Math.abs(e.y - P.y) > 1300)) continue; updateEnemy(e, dt); } }
+  else for (const e of G.enemies) updateEnemy(e, dt);
   for (const m of G.minions) updateMinion(m, dt);
   G.minions = G.minions.filter(m => !m.dead);
   // separation
-  const en = G.enemies;
-  for (let i = 0; i < en.length; i++) {
-    const a = en[i]; if (a.dead || a.boss) continue;
-    for (let j = i + 1; j < en.length; j++) {
-      const b = en[j]; if (b.dead || b.boss) continue;
+  const en = G.enemies, sep = G.tiles ? en.filter(e => Math.abs(e.x - P.x) < 1100 && Math.abs(e.y - P.y) < 900) : en;
+  for (let i = 0; i < sep.length; i++) {
+    const a = sep[i]; if (a.dead || a.boss || a.dummy) continue;
+    for (let j = i + 1; j < sep.length; j++) {
+      const b = sep[j]; if (b.dead || b.boss || b.dummy) continue;
       const dx = b.x - a.x, dy = b.y - a.y, m = a.r + b.r;
       if (Math.abs(dx) < m && Math.abs(dy) < m) { const d = Math.hypot(dx, dy) || .01; if (d < m) { const pu = (m - d) * .5 / d; a.x -= dx * pu; a.y -= dy * pu; b.x += dx * pu; b.y += dy * pu; } }
     }
@@ -1256,6 +1277,7 @@ function update(dt) {
   }
   for (const pr of G.props) if (!pr.used && dist(P.x, P.y, pr.x, pr.y) < pr.r + P.r) activateProp(pr);
   riftTick(dt);
+  if (G.tiles) { worldTick(dt); if (padTick()) return; }
   // portal
   if (G.portal && dist(P.x, P.y, G.portal.x, G.portal.y) < 50 && mode === 'play') { sfx('portal'); nextFloor(); return; }
   // corpses decay
@@ -1273,7 +1295,20 @@ const SLOT_KEYS = [null, 'KeyQ', 'KeyE', 'KeyR', 'Digit1', 'Digit2', 'Digit3', '
 function castSlot(i) { const id = P.slots[i]; if (id) castSkill(id); }
 
 const mmc = document.getElementById('mm'), mmx = mmc.getContext('2d');
+function drawTileMinimap() {
+  const w = mmc.width, h = mmc.height, Z = 2, vw = w / Z, vh = h / Z, tx = P.x / TS, ty = P.y / TS;
+  const x0 = clamp(Math.round(tx - vw / 2), 0, Math.max(0, G.TW - vw)), y0 = clamp(Math.round(ty - vh / 2), 0, Math.max(0, G.TH - vh));
+  mmx.clearRect(0, 0, w, h); mmx.fillStyle = '#05050a'; mmx.fillRect(0, 0, w, h); mmx.imageSmoothingEnabled = false;
+  mmx.drawImage(G.mini, x0, y0, Math.min(vw, G.TW), Math.min(vh, G.TH), 0, 0, Math.min(vw, G.TW) * Z, Math.min(vh, G.TH) * Z);
+  const mx = x => (x / TS - x0) * Z, my = y => (y / TS - y0) * Z;
+  for (const e of G.enemies) { if (e.dummy) continue; const X = mx(e.x), Y = my(e.y); if (X < 0 || Y < 0 || X > w || Y > h) continue; mmx.fillStyle = e.gob ? '#ffd34d' : e.boss ? '#ff40ff' : e.champ ? '#ffb030' : '#e04040'; const s = e.boss ? 6 : e.champ ? 4 : 2; mmx.fillRect(X - s / 2, Y - s / 2, s, s); }
+  for (const pr of G.props) { mmx.fillStyle = pr.used ? '#555' : pr.k === 'chest' ? '#e08a40' : SHRINES[pr.type].col; mmx.fillRect(mx(pr.x) - 2, my(pr.y) - 2, 4, 4); }
+  for (const pd of (G.pads || [])) { mmx.fillStyle = pd.col; mmx.beginPath(); mmx.arc(mx(pd.x), my(pd.y), 3.5, 0, TAU); mmx.fill(); }
+  mmx.fillStyle = '#5aff8a'; mmx.fillRect(mx(P.x) - 2, my(P.y) - 2, 5, 5);
+  mmx.strokeStyle = 'rgba(255,255,255,.25)'; mmx.strokeRect(.5, .5, w - 1, h - 1);
+}
 function drawMinimap() {
+  if (G.tiles) { drawTileMinimap(); return; }
   const w = mmc.width, h = mmc.height, sx = w / G.w, sy = h / G.h;
   mmx.clearRect(0, 0, w, h); mmx.fillStyle = 'rgba(8,8,14,.8)'; mmx.fillRect(0, 0, w, h);
   mmx.fillStyle = 'rgba(255,255,255,.12)'; for (const o of G.obs) { mmx.beginPath(); mmx.arc(o.x * sx, o.y * sy, Math.max(1.5, o.r * sx), 0, TAU); mmx.fill(); }
