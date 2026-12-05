@@ -199,3 +199,7 @@ body.touch #xpWrap{height:6px}
 #title .tbox{margin:auto}
 body.touch #title{touch-action:pan-y}
 body.touch .ccard{padding:8px}
+
+.modtag{margin-left:6px;font-size:10px;color:#ffb060;border:1px solid #ffb06088;padding:0 4px;font-weight:400}
+.pgrow{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;margin:3px 0;background:#0005;padding:3px 6px;border:1px solid #fff1}
+.pgrow i{display:block;font-style:normal;font-size:10.5px;color:#889}

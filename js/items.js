@@ -47,8 +47,9 @@ function genItem(ilvl, o = {}) {
     if (!o.leg && !o.noSet && sets.length && Math.random() < .4) {
       setId = pick(sets); slot = o.slot || pick(Object.keys(SETS[setId].pieces));
     } else {
-      const keys = Object.keys(LEG);
-      leg = o.leg || pick(keys.filter(k => LEG[k].slots.includes(slot)) );
+      const keys = Object.keys(LEG).filter(k => !LEG[k].skill || (SK[LEG[k].skill] && SK[LEG[k].skill].cls === P.cls));
+      const cand = keys.filter(k => LEG[k].slots.includes(slot));
+      leg = o.leg || pick(cand.concat(cand.filter(k => LEG[k].skill)));   // skill-defining items are twice as likely
       if (!leg) { leg = pick(keys); slot = pick(LEG[leg].slots); }
       if (!LEG[leg].slots.includes(slot)) slot = pick(LEG[leg].slots);
     }
@@ -124,6 +125,9 @@ function recalc() {
     for (const l of (b.leg || [])) s.leg[l] = true;
   }
   for (const p of passivesFor(P.cls)) { const r = P.pass[p.id] || 0; if (r) p.f(s, r); }
+  const ps = P.pstat || {};
+  s.dmgPct += ps.dmg || 0; s.lifePct += 1.5 * (ps.life || 0); s.critDmg += 2 * (ps.crit || 0); s.armor += 8 * (ps.armor || 0);
+  s.mf += 2 * (ps.mf || 0); s.area += .5 * Math.min(30, ps.area || 0); s.cdr += .25 * Math.min(20, ps.cdr || 0); s.move += .5 * Math.min(20, ps.move || 0);
   if (s.leg.bigArea) s.area += 35;
   if (s.leg.extraProj) s.xproj = 1; else s.xproj = 0;
   if (s.leg.pierce) s.pierce += 2;
@@ -135,6 +139,7 @@ function recalc() {
   s.maxHp = Math.round((c.life + P.level * c.lifeLv + s.life) * (1 + s.lifePct / 100) * (s.leg.glass ? .7 : 1));
   s.maxMana = Math.round((c.mana + P.level * c.manaLv + s.mana) * (1 + s.manaPct / 100));
   s.manaRegenT = 4 + s.manaRegen + P.level * .15;
+  if (typeof G !== 'undefined' && G && G.rift && G.rift.muts.includes('drought')) s.manaRegenT *= .2;
   s.crit = Math.min(s.crit, 75);
   s.cdr = Math.min(s.cdr, 50);
   s.dr = clamp(s.dr, -50, 75);

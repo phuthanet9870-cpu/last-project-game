@@ -522,6 +522,77 @@ const REACTIONS = {
   stagger:   {n:'STAGGER',      col:'#ffb070', d:'ศัตรูที่สตัน โดนกายภาพ → ดาเมจ ×1.25'},
 };
 
+
+/* ===== skill-defining legendaries: each rewrites how one skill behaves ===== */
+const SKMOD = {}, MODS_BY = {};
+function defMod(id, skill, names, slots, d, fn, cd) {
+  LEG[id] = {d, slots, names, skill}; SKMOD[id] = {skill, fn, cd: cd || 1};
+  (MODS_BY[skill] = MODS_BY[skill] || []).push(id);
+}
+// Vanguard
+defMod('mod_whirl','w_whirl',['Cyclone Heart','Gale Core'],['chest','amulet','ring','gloves'],'Whirlwind: หมุนนานขึ้น 70% รัศมีกว้างขึ้น 45%',q=>{q.dur*=1.7;q.radius*=1.45;});
+defMod('mod_slam','w_slam',['Tremor Seed','Fault Maul'],['weapon','gloves','ring','amulet'],'Ground Slam: คลื่นกระแทก 4 ระลอก คูลดาวน์ -20%',q=>{q.waves=4;q.coef*=.5;},.8);
+defMod('mod_charge','w_charge',['Ram of Ages','Bulwark Sigil'],['helm','chest','boots','amulet'],'Shield Rush: พุ่งไกลขึ้น 60% ชนกว้างขึ้น และรีเซ็ตคูลดาวน์ทุกครั้งที่ฆ่าได้',q=>{q.dist*=1.6;q.radius*=1.7;q.resetOnKill=true;q.coef*=1.3;});
+defMod('mod_spear','w_spear',['Gungnir Echo','Fan of Lances'],['weapon','gloves','ring','amulet'],'Spear Throw: ขว้างหอก 5 เล่มเป็นรูปพัด คูลดาวน์ -20%',q=>{q.n=5;q.spread=.6;q.coef*=.55;},.8);
+defMod('mod_axes','w_axes',['Axes of Return','Whirling Boon'],['weapon','ring','amulet','gloves'],'Axes: ขว้างขวานวนรอบตัว 360° จำนวน 8 เล่ม คูลดาวน์ -30%',q=>{q.n=8;q.spread=TAU;q.coef*=.85;},.7);
+// Ranger
+defMod('mod_multi','r_multi',['Quiver of Hundreds','Hailstring'],['weapon','gloves','ring','amulet'],'Multishot: ยิงเพิ่ม 6 ดอก กว้างขึ้นและทะลุเพิ่ม 1',q=>{q.n+=6;q.spread*=1.5;q.pierce+=1;q.coef*=.65;});
+defMod('mod_explo','r_explo',['Cluster Core','Mother of Embers'],['weapon','ring','amulet','helm'],'Explosive Arrow: แตกเป็นเศษระเบิด 6 ลูก ระเบิดกว้างขึ้น 40%',q=>{q.split=6;q.aoe*=1.4;});
+defMod('mod_snipe','r_snipe',['Phantom Round','Long Silence'],['weapon','gloves','ring','helm'],'Snipe: คูลดาวน์ -60% และคริติคอลเพิ่ม 30%',q=>{q.crit=(q.crit||0)+30;q.coef*=.85;},.4);
+defMod('mod_rain','r_rain',['Monsoon Quiver','Skyfall Sleeve'],['helm','chest','amulet','ring'],'Arrow Rain: โปรย 3 จุดพร้อมกัน',q=>{q.count=3;q.spread=260;q.coef*=.85;});
+defMod('mod_wolf','r_wolf',['Packleader Fang','Moonhowl'],['amulet','ring','helm','chest'],'Call Wolves: +2 ตัว เรียกได้สูงสุดเพิ่ม 3 อยู่นานขึ้น 30%',q=>{q.n+=2;q.cap+=3;q.dur*=1.3;});
+// Arcanist
+defMod('mod_fire','m_fire',['Ashen Core','Pyre Seed'],['weapon','ring','amulet','gloves'],'Fireball: แตกเป็น 5 ลูกไฟ ระเบิดกว้างขึ้น 30% คูลดาวน์ -15%',q=>{q.split=5;q.aoe*=1.3;},.85);
+defMod('mod_chain','m_chain',['Storm Coil','Tesla Knot'],['gloves','ring','amulet','weapon'],'Chain Lightning: กระโดดเพิ่ม 6 ครั้ง ไกลขึ้น 40%',q=>{q.jumps+=6;q.range*=1.4;});
+defMod('mod_meteor','m_meteor',['Twin Comet','Skybreaker Ring'],['helm','ring','amulet','weapon'],'Meteor: ตก 3 ลูกพร้อมกัน',q=>{q.count=3;q.spread=170;q.coef*=.7;});
+defMod('mod_blink','m_blink',['Phase Anchor','Rift Walker Boots'],['boots','amulet','ring','helm'],'Blink: ระเบิดกว้างขึ้น 80% แรงขึ้น 30% คูลดาวน์ -40%',q=>{q.radius*=1.8;q.coef*=1.3;},.6);
+defMod('mod_orb','m_orb',['Orb of Echoes','Resonant Sphere'],['weapon','amulet','ring','chest'],'Energy Orb: ปล่อยพัลส์ถี่ขึ้น 2 เท่า กว้างขึ้น อยู่นานขึ้น',q=>{q.pulse.every*=.55;q.pulse.radius*=1.3;q.life*=1.4;});
+// Necromancer
+defMod('mod_skel','n_skel',['Bone Choir','Marrow Crown'],['helm','chest','amulet','ring'],'Raise Skeletons: +3 ตัว เรียกสูงสุดเพิ่ม 6 อยู่นานขึ้น 50%',q=>{q.n+=3;q.cap+=6;q.dur*=1.5;});
+defMod('mod_nspear','n_spear',['Soulpiercer','Triple Wail'],['weapon','gloves','ring','amulet'],'Bone Spear: พุ่งเป็น 3 เส้น คูลดาวน์ -20%',q=>{q.n=3;q.spread=.5;q.coef*=.7;},.8);
+defMod('mod_golem','n_golem',['Heart of Clay','Colossus Core'],['chest','amulet','ring','helm'],'Golem: เรียกได้ 2 ตัว แรงขึ้น 30% คูลดาวน์ -50%',q=>{q.cap=2;q.coef*=1.3;q.dur*=1.5;},.5);
+defMod('mod_wither','n_wither',['Rot Crown','Blight Thorn'],['helm','ring','amulet','weapon'],'Wither: กว้างขึ้น 60% อยู่นานขึ้น 60% แรงขึ้น 30%',q=>{q.radius*=1.6;q.dur*=1.6;q.coef*=1.3;});
+defMod('mod_dnova','n_dnova',['Plaguebearer','Wailing Censer'],['chest','gloves','amulet','ring'],'Death Nova: ปล่อย 6 ระลอก กว้างขึ้น 20%',q=>{q.waves=6;q.radius*=1.2;q.coef*=.7;});
+// Templar
+defMod('mod_smite','p_smite',['Heaven’s Gavel','Trinity Rod'],['weapon','gloves','ring','amulet'],'Smite: ฟาดแสง 3 จุดพร้อมกัน',q=>{q.count=3;q.spread=130;q.coef*=.7;});
+defMod('mod_hammer','p_hammer',['Hammers of Faith','Orbit of Judgement'],['weapon','amulet','ring','chest'],'Holy Hammers: +3 ค้อน กว้างขึ้น อยู่นานขึ้น 40%',q=>{q.n+=3;q.spread*=1.4;q.life*=1.4;});
+defMod('mod_zeal','p_zeal',['Zealot’s Oath','Frenzied Brand'],['weapon','gloves','ring','amulet'],'Zeal: ฟันเพิ่มอีก 4 ครั้งติด คูลดาวน์ -20%',q=>{q.hits+=4;q.coef*=.75;},.8);
+defMod('mod_cons','p_cons',['Hallowed Ground','Sanctum Stone'],['chest','boots','amulet','helm'],'Consecration: กว้างขึ้น 70% อยู่นานขึ้น 80% ฮีลเพิ่ม 2 เท่า',q=>{q.radius*=1.7;q.dur*=1.8;q.heal=(q.heal||0)*2;});
+defMod('mod_cruc','p_cruc',['Crusader’s Chariot','Dawnbreaker Spurs'],['boots','helm','chest','amulet'],'Crusader Charge: พุ่งไกลขึ้น 50% แรงขึ้น 50% คูลดาวน์ -40%',q=>{q.dist*=1.5;q.coef*=1.5;},.6);
+// Shadowblade
+defMod('mod_back','a_back',['Throat Slitter','Quietus Edge'],['weapon','gloves','ring','amulet'],'Backstab: คริติคอลเพิ่ม 100% แรงขึ้น 15% คูลดาวน์ -40%',q=>{q.crit+=100;q.coef*=1.15;q.range*=1.3;},.6);
+defMod('mod_shuri','a_shuri',['Storm of Stars','Nova Kunai'],['weapon','gloves','ring','amulet'],'Shuriken: +4 ดาว ทะลุเพิ่ม 2 คูลดาวน์ -20%',q=>{q.n+=4;q.spread*=1.4;q.pierce+=2;q.coef*=.7;},.8);
+defMod('mod_awhirl','a_whirl',['Blade Vortex','Cyclone Wire'],['weapon','ring','amulet','gloves'],'Whirling Daggers: ปาสองระลอก 14 เล่ม',q=>{q.waves=2;q.wi=.3;q.n=14;q.coef*=.6;});
+defMod('mod_cuts','a_cuts',['Eternal Flurry','Thousand Mirrors'],['chest','helm','amulet','ring'],'Thousand Cuts: หมุนนานขึ้น 50% กว้างขึ้น 30% คูลดาวน์ -15%',q=>{q.dur*=1.5;q.radius*=1.3;},.85);
+defMod('mod_aplague','a_plague',['Venomancer’s Heart','Miasma Flask'],['helm','chest','amulet','ring'],'Plague Cloud: กว้างขึ้น 50% นานขึ้น 60% พิษถี่ขึ้น',q=>{q.radius*=1.5;q.dur*=1.6;q.tick*=.7;});
+
+/* shrines (random buffs), rift mutators, paragon */
+const SHRINES = {
+  power:   {n:'ศาลเจ้าพลัง',     col:'#ff8a50', buff:{n:'Shrine of Power',   dur:60, col:'#ff8a50', mods:{dmgPct:40}}},
+  haste:   {n:'ศาลเจ้าความเร็ว', col:'#6fe0ff', buff:{n:'Shrine of Haste',   dur:60, col:'#6fe0ff', mods:{aspd:30, move:25, cdr:10}}},
+  ward:    {n:'ศาลเจ้าผู้พิทักษ์',col:'#ffe14d', buff:{n:'Shrine of Ward',    dur:60, col:'#ffe14d', mods:{dr:25, regen:8}}},
+  fortune: {n:'ศาลเจ้าโชค',      col:'#9bff7a', buff:{n:'Shrine of Fortune', dur:90, col:'#9bff7a', mods:{mf:100, gf:60}}},
+};
+const MUTS = {
+  swift:    {n:'Swift',       icon:'💨', d:'ศัตรูเร็วขึ้น 30%'},
+  brutal:   {n:'Brutal',      icon:'🗡️', d:'ศัตรูตีแรง ×1.6 แต่ HP ลด 25%'},
+  swarm:    {n:'Swarm',       icon:'🐜', d:'ศัตรูมากขึ้น 60% แต่ HP ลด 35%'},
+  drought:  {n:'Drought',     icon:'🕳️', d:'ฟื้นมานาช้าลง 80%'},
+  elite:    {n:'Elite Guard', icon:'👑', d:'ฝูงมีอีลีทบ่อยขึ้นมาก'},
+  volatile: {n:'Volatile',    icon:'💥', d:'ศัตรู 35% ระเบิดเมื่อตาย'},
+  meteor:   {n:'Falling Sky', icon:'☄️', d:'อุกกาบาตตกรอบตัวคุณทุก 3 วินาที'},
+};
+const PSTATS = [
+  {id:'dmg',  n:'ดาเมจ',          icon:'⚔️', per:'+1% ดาเมจ'},
+  {id:'life', n:'HP',             icon:'❤️', per:'+1.5% HP สูงสุด'},
+  {id:'crit', n:'ดาเมจคริติคอล',  icon:'🎯', per:'+2% ดาเมจคริติคอล'},
+  {id:'armor',n:'เกราะ',          icon:'🛡️', per:'+8 เกราะ'},
+  {id:'mf',   n:'MF',             icon:'🍀', per:'+2% โอกาสไอเทมดรอป'},
+  {id:'area', n:'พื้นที่สกิล',    icon:'🔆', per:'+0.5% พื้นที่ (สูงสุด 30 แต้ม)', cap:30},
+  {id:'cdr',  n:'ลดคูลดาวน์',     icon:'⏳', per:'+0.25% (สูงสุด 20 แต้ม)', cap:20},
+  {id:'move', n:'ความเร็วเดิน',   icon:'👟', per:'+0.5% (สูงสุด 20 แต้ม)', cap:20},
+];
+
 /* ============ enemies & world ============ */
 const ZONES = [
   {n:'Ashen Crypt',th:'สุสานเถ้าถ่าน',bg:'#16151c',tile:'#22202b',acc:'#8f84b0',mob:['husk','imp','archer','brute']},

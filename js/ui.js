@@ -37,11 +37,11 @@ function updateHUD() {
   if (slotKey !== P.slots.join(',') + P.cls) buildSkillbar();
   $('hpFill').style.height = Math.max(0, P.hp / P.maxHp * 100) + '%'; $('hpTxt').textContent = Math.ceil(P.hp) + '/' + P.maxHp;
   $('mpFill').style.height = P.mana / P.maxMana * 100 + '%'; $('mpTxt').textContent = Math.floor(P.mana) + '/' + P.maxMana;
-  const need = xpNeed(P.level);
-  $('xpFill').style.width = (P.level >= MAX_LVL ? 100 : P.xp / need * 100) + '%';
-  $('xpTxt').textContent = `เลเวล ${P.level}` + (P.level >= MAX_LVL ? ' (MAX)' : ` · ${fmt(P.xp)}/${fmt(need)}`);
+  const need = xpNeed(P.level), maxed = P.level >= MAX_LVL;
+  $('xpFill').style.width = (maxed ? (P.pxp || 0) / paraNeed() * 100 : P.xp / need * 100) + '%';
+  $('xpTxt').textContent = maxed ? `Paragon ${P.para || 0} · ${fmt(P.pxp || 0)}/${fmt(paraNeed())}` : `เลเวล ${P.level} · ${fmt(P.xp)}/${fmt(need)}`;
   $('goldTxt').textContent = '🪙 ' + fmt(P.gold);
-  $('ptsDot').style.display = P.pts > 0 ? 'inline-block' : 'none';
+  $('ptsDot').style.display = P.pts > 0 || P.ppts > 0 ? 'inline-block' : 'none';
   // slots
   const set = (i, cd, max, noMana, cnt) => {
     const el = $('sl' + i); if (!el) return;
@@ -64,7 +64,7 @@ function updateHUD() {
       const R_ = G.rift, tm = Math.max(0, R_.t), mm = Math.floor(tm / 60), ss = String(Math.floor(tm % 60)).padStart(2, '0');
       const alive = G.enemies.filter(e => e.hp > 0).length;
       $('progBar').style.width = Math.min(100, R_.stage === 'clear' ? (1 - alive / Math.max(1, G.total)) * 100 : R_.stage === 'boss' ? 100 : 100) + '%';
-      $('objective').textContent = R_.stage === 'clear' ? `⏱ ${mm}:${ss} · กำจัดศัตรูทั้งหมด (เหลือ ${alive})` : R_.stage === 'boss' ? `⏱ ${mm}:${ss} · ล่าผู้พิทักษ์ Rift!` : '🌀 สำเร็จ! เข้าประตูเพื่อออกจาก Rift';
+      $('objective').textContent = R_.stage === 'clear' ? `${R_.muts.map(m => MUTS[m].icon).join('')} ⏱ ${mm}:${ss} · กำจัดศัตรูทั้งหมด (เหลือ ${alive})` : R_.stage === 'boss' ? `${R_.muts.map(m => MUTS[m].icon).join('')} ⏱ ${mm}:${ss} · ล่าผู้พิทักษ์ Rift!` : '🌀 สำเร็จ! เข้าประตูเพื่อออกจาก Rift';
     } else
     $('objective').textContent = G.boss ? (G.bossDone ? 'เข้าประตูมิติเพื่อไปต่อ' : 'สังหารบอส!') : (G.portalOpen ? '🌀 ประตูมิติเปิดแล้ว — กำจัดต่อเพื่อฟาร์ม หรือเข้าประตู' : `กำจัดศัตรู ${G.killed}/${G.total} (ต้อง 70%)`);
     const b = G.bossE;
@@ -216,6 +216,15 @@ function skillInfo(sk, r) {
   if (q.mods) parts.push(Object.entries(q.mods).map(([k, v]) => `${k}${v > 0 ? '+' : ''}${v}`).join(' '));
   return parts.join(' · ');
 }
+function modTag(id) { const l = (MODS_BY[id] || []).find(k => P.s.leg[k]); return l ? `<span class="modtag" title="${LEG[l].d}">★ ปรับแต่งโดยไอเทม</span>` : ''; }
+function paragonHTML() {
+  if (P.level < MAX_LVL && !P.para) return `<div class="title2" style="margin-top:12px">🌟 Paragon</div><div style="font-size:11.5px;color:#889">ปลดล็อกเมื่อถึงเลเวล ${MAX_LVL} — เลเวลต่อเนื่องไม่มีเพดาน ได้ 1 แต้มต่อ Paragon ใช้เพิ่มสเตตัสถาวร</div>`;
+  const rows = PSTATS.map(st => { const v = (P.pstat || {})[st.id] || 0, full = st.cap && v >= st.cap;
+    return `<div class="pgrow"><span>${st.icon} ${st.n} <b>${v}${st.cap ? '/' + st.cap : ''}</b><i>${st.per}</i></span><button class="btn mini gold" ${P.ppts > 0 && !full ? '' : 'disabled'} onclick="spendPara('${st.id}')">+1</button></div>`; }).join('');
+  return `<div class="title2" style="margin-top:12px">🌟 Paragon ${P.para || 0} · แต้มเหลือ ${P.ppts || 0}</div>${rows}<div style="margin-top:6px"><button class="btn mini red" onclick="resetPara()">↺ รีเซ็ตแต้ม Paragon (ฟรี)</button></div>`;
+}
+function spendPara(id) { const st = PSTATS.find(x => x.id === id); if (P.ppts <= 0 || !st) return; P.pstat = P.pstat || {}; if (st.cap && (P.pstat[id] || 0) >= st.cap) return; P.pstat[id] = (P.pstat[id] || 0) + 1; P.ppts--; recalc(); sfx('pick'); renderSkills(); }
+function resetPara() { let t = 0; for (const k in (P.pstat || {})) t += P.pstat[k]; P.ppts += t; P.pstat = {}; recalc(); renderSkills(); }
 function renderSkills() {
   const c = CLASSES[P.cls];
   const bar = KEYLBL.map((k, i) => { const sk = P.slots[i] && SK[P.slots[i]];
@@ -226,7 +235,7 @@ function renderSkills() {
     const eff = r + P.s.allSkills, at = P.slots.indexOf(sk.id);
     const act = r ? `<button class="btn mini" onclick="assignSkill('${sk.id}')">${at >= 0 ? 'ย้ายไปช่อง' : 'ใส่ช่อง'} ${selSlot != null ? KEYLBL[selSlot] : '(ว่าง)'}</button>${at >= 0 ? `<button class="btn mini red" onclick="unslot(${at})">ถอด [${KEYLBL[at]}]</button>` : ''}` : '';
     return `<div class="skcard ${locked ? 'locked' : ''}"><div class="ic">${sk.icon}</div><div style="flex:1">
-      <div class="nm">${sk.n}<span class="pips">${pips}</span>${P.s.allSkills && r ? `<span style="color:#7ae6ff;font-size:11px"> +${P.s.allSkills}</span>` : ''} <span style="color:#778;font-size:11px;font-weight:400">${locked ? '🔒 เลเวล ' + sk.lvl : ''}</span>${at >= 0 ? `<span class="slotTag">${KEYLBL[at]}</span>` : ''}</div>
+      <div class="nm">${sk.n}<span class="pips">${pips}</span>${P.s.allSkills && r ? `<span style="color:#7ae6ff;font-size:11px"> +${P.s.allSkills}</span>` : ''} <span style="color:#778;font-size:11px;font-weight:400">${locked ? '🔒 เลเวล ' + sk.lvl : ''}</span>${at >= 0 ? `<span class="slotTag">${KEYLBL[at]}</span>` : ''}${modTag(sk.id)}</div>
       <div class="ds">${sk.d}</div><div class="nfo">${r ? 'ปัจจุบัน: ' + skillInfo(sk, eff) : 'ยังไม่ได้เรียน'}</div>${r && r < 5 ? `<div class="nfo" style="color:#7a9a7a">ถัดไป: ${skillInfo(sk, eff + 1)}</div>` : ''}
       <div class="acts"><button class="btn mini gold" ${!locked && r < 5 && P.pts > 0 ? '' : 'disabled'} onclick="spendPt('${sk.id}',false)">+ ${r ? 'อัพ' : 'เรียน'}</button>${act}</div></div></div>`;
   }).join('');
@@ -244,6 +253,7 @@ function renderSkills() {
       return `<div class="prs"><b>${i + 1}</b><i>${ic}</i><button class="btn mini" onclick="savePreset(${i});renderSkills()">💾 บันทึก</button><button class="btn mini" ${pr ? '' : 'disabled'} onclick="loadPreset(${i})">โหลด</button></div>`; }).join('')}</div>
     <div class="skwrap"><div class="skcol" style="min-width:560px"><div class="title2">สกิลแอคทีฟ (${c.skills.length})</div><div class="skgrid">${skCards}</div></div>
     <div class="skcol" style="max-width:400px;min-width:300px"><div class="title2">พาสซีฟ</div>${passCards}
+    ${paragonHTML()}
     <div class="title2" style="margin-top:12px">⚗ ปฏิกิริยาธาตุ (Synergy)</div>
     <div class="rxlist">${Object.values(REACTIONS).map(r => `<div><b style="color:${r.col}">${r.n}</b> — ${r.d}</div>`).join('')}</div>
     <div style="margin-top:12px"><button class="btn red" onclick="respec()" ${P.gold >= cost ? '' : 'disabled'}>↺ รีเซ็ตแต้มทั้งหมด (${fmt(cost)} ทอง)</button></div></div></div>`;
@@ -284,8 +294,9 @@ function renderPause() {
       <div class="cpgrid">${Array.from({length: (P.torMax || 0) + 1}, (_, t) => `<button class="btn mini ${(P.tor || 0) === t ? 'on' : ''}" onclick="setTor(${t})">${t ? 'T' + t : 'ปกติ'}</button>`).join('')}</div>
       <div style="font-size:11px;color:#778;margin-top:4px">ปลดล็อกขั้นถัดไปโดยพิชิตบอสตั้งแต่ชั้น 10 ขึ้นไปในความยากสูงสุดที่ปลดแล้ว (ตอนนี้ปลดถึง T${P.torMax || 0}/10) · ดาเมจศัตรู ×${Math.pow(1.2, P.tor || 0).toFixed(1)} · HP ×${Math.pow(1.35, P.tor || 0).toFixed(1)} · ของดรอป +${2 * (P.tor || 0)} ilvl</div></div>
     <div><div class="title2">🌀 Rift — ด่านจับเวลา 4 นาที ศัตรูหนาแน่น + บอสผู้พิทักษ์ ได้ของระดับตำนาน 2 ชิ้น (ความยากอิงชั้นสูงสุด ${P.maxFloor})</div>
-      <div class="cpgrid">${Array.from({length: Math.min(12, (P.riftBest || 0) + 1)}, (_, i) => `<button class="btn mini" onclick="startRift(${i + 1})" ${P.maxFloor < 5 ? 'disabled' : ''}>Rift ${i + 1}</button>`).join('')}</div>
-      ${P.maxFloor < 5 ? '<div style="font-size:11px;color:#a77">ต้องถึงชั้น 5 ก่อน</div>' : `<div style="font-size:11px;color:#778;margin-top:4px">Rift สูงสุดที่ผ่านแล้ว: ${P.riftBest || 0}</div>`}</div>
+      <div class="cpgrid">${Array.from({length: Math.min(12, (P.riftBest || 0) + 1)}, (_, i) => `<button class="btn mini" title="${riftMuts(i + 1).map(m => MUTS[m].n + ': ' + MUTS[m].d).join('\n')}" onclick="startRift(${i + 1})" ${P.maxFloor < 5 ? 'disabled' : ''}>Rift ${i + 1} ${riftMuts(i + 1).map(m => MUTS[m].icon).join('')}</button>`).join('')}</div>
+      ${P.maxFloor < 5 ? '<div style="font-size:11px;color:#a77">ต้องถึงชั้น 5 ก่อน</div>' : `<div style="font-size:11px;color:#778;margin-top:4px">Rift สูงสุดที่ผ่านแล้ว: ${P.riftBest || 0} · ตัวปรับของวันนี้เหมือนกันทุกคน เปลี่ยนทุกวัน (UTC) · ตัวปรับยิ่งเยอะ ของยิ่งดี</div>`}
+      <div style="font-size:11px;color:#99a;margin-top:3px">${Object.values(MUTS).map(m => m.icon + ' ' + m.n + ' — ' + m.d).join(' &nbsp;|&nbsp; ')}</div></div>
     <button class="btn ${SETTINGS.sound ? 'on' : ''}" onclick="SETTINGS.sound=!SETTINGS.sound;renderPause()">เสียงเอฟเฟกต์: ${SETTINGS.sound ? 'เปิด' : 'ปิด'}</button>
     <button class="btn ${SETTINGS.music ? 'on' : ''}" onclick="toggleMusic();renderPause()">ดนตรี: ${SETTINGS.music ? 'เปิด' : 'ปิด'}</button>
     <button class="btn ${TOUCH.on ? 'on' : ''}" onclick="SETTINGS.touch=!TOUCH.on;detectTouch();renderPause()">โหมดสัมผัส (มือถือ): ${TOUCH.on ? 'เปิด' : 'ปิด'}</button>

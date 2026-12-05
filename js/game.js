@@ -225,7 +225,7 @@ function later(t, fn) { G.timers.push({t, fn}); }
 /* ---------------- player ---------------- */
 function newPlayer(cls) {
   P = {cls, level: 1, xp: 0, pts: 0, gold: 0, skills: {}, pass: {}, slots: Array(10).fill(null), inv: [], eq: {},
-    potions: 3, kills: 0, maxFloor: 1, cp: 1, presets: [null, null, null], tor: 0, torMax: 0, bossClaimed: {}, riftBest: 0, x: 0, y: 0, r: 13, hp: 1, mana: 1, vx: 0, vy: 0,
+    potions: 3, kills: 0, maxFloor: 1, cp: 1, presets: [null, null, null], tor: 0, torMax: 0, bossClaimed: {}, riftBest: 0, para: 0, pxp: 0, ppts: 0, pstat: {}, x: 0, y: 0, r: 13, hp: 1, mana: 1, vx: 0, vy: 0,
     cd: {}, cdMax: {}, bcd: 0, dashCd: 0, buffs: [], shield: 0, invT: 0, divine: 0, hitT: 0, pcd: 0, potProg: 0,
     spin: null, dash: null, face: 0, castT: 0, s: null};
   const first = CLASSES[cls].skills[0];
@@ -236,10 +236,10 @@ function newPlayer(cls) {
 function saveGame() {
   if (!P) return;
   try {
-    const {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, presets, tor, torMax, bossClaimed, riftBest} = P;
+    const {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, presets, tor, torMax, bossClaimed, riftBest, para, pxp, ppts, pstat} = P;
     const cp = G && !G.rift ? 1 + 5 * Math.floor((G.floor - 1) / 5) : P.cp;
     P.cp = cp;
-    localStorage.setItem(SAVE_KEY, JSON.stringify({v: 1, P: {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, cp, presets, tor, torMax, bossClaimed, riftBest}, settings: SETTINGS}));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({v: 1, P: {cls, level, xp, pts, gold, skills, pass, slots, inv, eq, potions, kills, maxFloor, cp, presets, tor, torMax, bossClaimed, riftBest, para, pxp, ppts, pstat}, settings: SETTINGS}));
   } catch (e) {}
 }
 function loadSave() {
@@ -250,15 +250,23 @@ function loadGame(sv) {
   Object.assign(P, sv.P);
   P.cd = {}; P.cdMax = {}; P.buffs = [];
   while (P.slots.length < 10) P.slots.push(null);
-  P.presets = (P.presets || []).concat([null, null, null]).slice(0, 3); P.bossClaimed = P.bossClaimed || {};
+  P.presets = (P.presets || []).concat([null, null, null]).slice(0, 3); P.bossClaimed = P.bossClaimed || {}; P.pstat = P.pstat || {}; P.para = P.para || 0; P.pxp = P.pxp || 0; P.ppts = P.ppts || 0;
   // re-sync skill points with the current economy (older saves had 1 pt/level)
   let spent = 0; for (const k in P.skills) spent += P.skills[k]; for (const k in P.pass) spent += P.pass[k];
   P.pts = Math.max(0, ptsForLevel(P.level) + Object.keys(P.bossClaimed).length - spent);
   Object.assign(SETTINGS, sv.settings || {});
   recalc(); P.hp = P.maxHp; P.mana = P.maxMana;
 }
+const paraNeed = () => Math.round(20000 * Math.pow(1.05, P.para || 0));
 function giveXp(n) {
-  if (P.level >= MAX_LVL) return;
+  if (P.level >= MAX_LVL) {      // Paragon: endless levels after 50
+    P.pxp = (P.pxp || 0) + n;
+    while (P.pxp >= paraNeed()) {
+      P.pxp -= paraNeed(); P.para++; P.ppts++;
+      sfx('level'); toast(`🌟 Paragon ${P.para}! ได้แต้ม Paragon +1 (กด T)`, '#ffe14d'); ftext(P.x, P.y - 40, 'PARAGON ' + P.para, '#ffe14d', 20); burst(P.x, P.y, '#ffe14d', 24, 200, .8, 3);
+    }
+    return;
+  }
   P.xp += n;
   while (P.xp >= xpNeed(P.level) && P.level < MAX_LVL) {
     P.xp -= xpNeed(P.level); P.level++; const gp = P.level > 20 ? 2 : 1; P.pts += gp;
@@ -313,7 +321,7 @@ function startFloor(f, rift) {
   const w = boss ? 1500 : rift ? 3600 : 2800, h = boss ? 1200 : rift ? 2600 : 2000;
   G = {floor: f, zone: z, boss, w, h, enemies: [], projs: [], eprojs: [], zones: [], tele: [], beams: [], vfx: [], parts: [], texts: [],
     drops: [], minions: [], obs: [], timers: [], corpses: [], t: 0, killed: 0, total: 0, portal: null, bossE: null, bg: null,
-    portalOpen: false, fade: 1, nextPack: 1, bossDone: false, hitstop: 0, flash: 0, tor: P.tor || 0, rift: rift ? {lvl: rift.lvl, ret: rift.ret, t: 240, stage: 'clear'} : null};
+    portalOpen: false, fade: 1, nextPack: 1, bossDone: false, hitstop: 0, flash: 0, tor: P.tor || 0, rift: rift ? {lvl: rift.lvl, ret: rift.ret, t: 240, stage: 'clear', mt: 3, muts: riftMuts(rift.lvl)} : null, props: []};
   P.x = boss ? w / 2 : 260; P.y = boss ? h - 160 : h - 260; P.vx = P.vy = 0; P.dash = null; P.spin = null;
   cam.x = G.w > W ? clamp(P.x, W / 2, G.w - W / 2) : G.w / 2; cam.y = G.h > H ? clamp(P.y, H / 2, G.h - H / 2) : G.h / 2;
   // obstacles
@@ -328,7 +336,8 @@ function startFloor(f, rift) {
     }
   }
   buildBg();
-  if (boss) spawnBoss(f); else spawnPacks(f, rift ? clamp(26 + rift.lvl * 2, 26, 44) : 0);
+  if (boss) spawnBoss(f); else spawnPacks(f, rift ? Math.round(clamp(26 + rift.lvl * 2, 26, 44) * (G.rift.muts.includes('swarm') ? 1.6 : 1)) : 0);
+  if (!boss) spawnProps(f, !!rift);
   recalc();
   if (!boss) G.portalPos = {x: w - 240, y: 240};
   saveGame();
@@ -349,6 +358,13 @@ function mkEnemy(type, x, y, o = {}) {
   e.max = e.hp = hpBase(f) * t.hp * (champ ? 5.5 : 1);
   if (champ) { e.xp *= 6; if (e.aff.includes('shielded')) e.shield = e.max * .6; }
   if (e.aff.includes('swift')) e.spd *= 1.45;
+  const M = G.rift && G.rift.muts;
+  if (M) {
+    if (M.includes('swift')) e.spd *= 1.3;
+    if (M.includes('brutal')) { e.dmg *= 1.6; e.max = e.hp = e.max * .75; }
+    if (M.includes('swarm')) { e.max = e.hp = e.max * .65; }
+    if (M.includes('volatile') && !champ && !o.add && Math.random() < .35) e.aff.push('volatile');
+  }
   if (o.aggro) e.aggro = true;
   return e;
 }
@@ -361,7 +377,7 @@ function spawnPacks(f, count) {
     do { x = rnd(220, G.w - 220); y = rnd(220, G.h - 220); tries++; } while ((dist(x, y, P.x, P.y) < 650 || dist(x, y, G.w - 240, 240) < 240 || placed.some(p => dist(p.x, p.y, x, y) < 260)) && tries < 60);
     placed.push({x, y});
     const main = pick(pool), packId = i + 1;
-    const elite = f >= 2 && Math.random() < Math.min(.5, .2 + .03 * (G.tor || 0));
+    const elite = f >= 2 && Math.random() < Math.min(.7, .2 + .03 * (G.tor || 0) + (G.rift && G.rift.muts.includes('elite') ? .3 : 0));
     let size = main === 'imp' ? ri(6, 9) : main === 'brute' ? ri(1, 2) : ri(3, 5);
     for (let k = 0; k < size; k++) {
       const type = Math.random() < .25 ? pick(pool) : main;
@@ -405,7 +421,88 @@ function respawn() {
   P.buffs = []; recalc(); P.hp = P.maxHp; P.mana = P.maxMana; P.potions = 3; P.shield = 0; P.invT = 2; P.cd = {}; P.bcd = 0;
   mode = 'play'; hideDeath(); startFloor(cp);
 }
+
+/* ---------------- floor events: shrines, cursed chests, treasure imp ---------------- */
+function freeSpot(minP) {
+  for (let t = 0; t < 120; t++) {
+    const x = rnd(220, G.w - 220), y = rnd(220, G.h - 220);
+    if (dist(x, y, P.x, P.y) < minP) continue;
+    if (G.portalPos && dist(x, y, G.portalPos.x, G.portalPos.y) < 220) continue;
+    if (G.obs.some(o => dist(x, y, o.x, o.y) < o.r + 60) || G.props.some(p => dist(x, y, p.x, p.y) < 260)) continue;
+    return {x, y};
+  }
+  return null;
+}
+function spawnProps(f, rift) {
+  const kinds = Object.keys(SHRINES);
+  for (let i = 0, n = rift ? 3 : ri(1, 2); i < n; i++) { const sp = freeSpot(380); if (sp) G.props.push({k: 'shrine', type: pick(kinds), x: sp.x, y: sp.y, r: 30, used: false}); }
+  for (let i = 0, n = rift ? 2 : (Math.random() < .5 ? 1 : 0); i < n; i++) { const sp = freeSpot(420); if (sp) G.props.push({k: 'chest', x: sp.x, y: sp.y, r: 26, used: false}); }
+  if (Math.random() < (rift ? .7 : .4)) {
+    const sp = freeSpot(700);
+    if (sp) {
+      const e = mkEnemy('imp', sp.x, sp.y, {aggro: true, add: true});
+      Object.assign(e, {gob: true, ai: 'goblin', name: 'Treasure Imp', dmg: 0, spd: 150, r: 11, gt: 0, gs: 1, col: '#ffd34d'});
+      e.max = e.hp = hpBase(f) * 3.2; G.enemies.push(e);
+      later(1.2, () => toast('💰 พบ Treasure Imp! จับให้ได้ก่อนมันหนี', '#ffd34d'));
+    }
+  }
+}
+function goblinAI(e, dt) {
+  e.gt += dt;
+  if (e.st.stun) return;
+  const sp = e.spd * (e.st.chill ? .55 : 1), d = dist(e.x, e.y, P.x, P.y);
+  if (e.gt > 30) { e.dead = true; e.hp = 0; burst(e.x, e.y, '#ffd34d', 20, 200, .6, 3); toast('💨 Treasure Imp หนีไปแล้ว…', '#aaa'); return; }
+  if (((e.gswap = (e.gswap || 0) - dt) <= 0)) { e.gswap = rnd(.8, 1.8); e.gs = Math.random() < .5 ? 1 : -1; }
+  if (d < 460) {
+    const a = angTo(P.x, P.y, e.x, e.y) + e.gs * .7; e.face = a;
+    e.x += Math.cos(a) * sp * dt; e.y += Math.sin(a) * sp * dt;
+  }
+  pushOut(e);
+}
+function activateProp(p) {
+  p.used = true;
+  if (p.k === 'shrine') {
+    const S = SHRINES[p.type]; addBuff(S.buff); sfx('level');
+    toast(`⛩ ${S.n}: ${S.buff.n} ${S.buff.dur} วิ`, S.col); vfxRing(p.x, p.y, 120, S.col, .6, 7); burst(p.x, p.y, S.col, 24, 200, .8, 3);
+    if (p.type === 'ward') { P.shield = Math.max(P.shield, P.maxHp * .3); }
+  } else {
+    sfx('boss'); shake(6);
+    const n = clamp(6 + Math.floor(G.floor / 3), 6, 14), w = {left: 0, x: p.x, y: p.y};
+    toast('📦 หีบถูกสาป! ศัตรูซุ่มโจมตี — ฆ่าให้หมดเพื่อรับของ', '#ff8a8a');
+    const pool = G.zone.mob.filter(m => ET[m].minF <= G.floor && m !== 'bloat');
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU, e = mkEnemy(pick(pool), p.x + Math.cos(a) * 110, p.y + Math.sin(a) * 110, {aggro: true, add: true});
+      e.wave = w; w.left++; pushOut(e); G.enemies.push(e);
+    }
+    const a2 = pick(Object.keys(EAFFIX)), ch = mkEnemy(pick(pool.filter(m => m !== 'imp')), p.x, p.y + 90, {aggro: true, add: true, champ: true, aff: [a2]});
+    ch.wave = w; w.left++; pushOut(ch); G.enemies.push(ch);
+    vfxRing(p.x, p.y, 140, '#ff4040', .5, 6);
+  }
+}
+function chestLoot(w) {
+  const il = G.floor + 1 + 2 * (G.tor || 0);
+  for (let i = 0; i < 2; i++) dropAt(w.x, w.y, genItem(il, {min: 2, boost: 4}));
+  dropAt(w.x, w.y, genItem(il, {min: 1, boost: 3}));
+  for (let i = 0; i < 4; i++) dropAt(w.x, w.y, null, {gold: Math.round(ri(10, 26) * Math.pow(1.13, G.floor) * (1 + P.s.gf / 100) * torGold())});
+  toast('🎁 ปราบผู้ซุ่มโจมตีสำเร็จ! หีบเปิดแล้ว', '#9fe'); sfx('level');
+}
+function goblinLoot(e) {
+  const f = G.floor, il = f + 2 * (G.tor || 0);
+  for (let i = 0; i < 14; i++) dropAt(e.x, e.y, null, {gold: Math.round(ri(12, 30) * Math.pow(1.13, f) * (1 + P.s.gf / 100) * torGold())});
+  for (let i = 0; i < 3; i++) dropAt(e.x, e.y, genItem(il, {min: 1, boost: 4}));
+  if (Math.random() < .25) dropAt(e.x, e.y, genItem(il + 1, {rarity: 3}));
+  toast('💰 จับ Treasure Imp ได้!', '#ffd34d'); sfx('level');
+}
+
 /* ---------------- Rift (timed challenge) ---------------- */
+function dayKey() { return Math.floor(Date.now() / 864e5); }
+function riftMuts(lvl) {      // same mutators for everyone on a given day
+  let a = (dayKey() * 131 + lvl * 7919) >>> 0;
+  const rnd_ = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pool = Object.keys(MUTS), out = [], n = lvl <= 2 ? 1 : lvl <= 5 ? 2 : 3;
+  while (out.length < n) { const k = pool[Math.floor(rnd_() * pool.length)]; if (!out.includes(k)) out.push(k); }
+  return out;
+}
 function startRift(lvl) {
   const ret = G && G.rift ? G.rift.ret : (G ? G.floor : P.cp || 1);
   const f = Math.max(5, P.maxFloor + 2 * (lvl - 1));
@@ -421,8 +518,9 @@ function exitRift(won) {
 }
 function riftLoot(e) {
   const L = G.rift.lvl, f = G.floor + 3 + 2 * (G.tor || 0), tb = 1 + .25 * (G.tor || 0);
-  for (let i = 0; i < 2; i++) dropAt(e.x, e.y, genItem(f, {rarity: 3}));
-  for (let i = 0; i < 4; i++) dropAt(e.x, e.y, genItem(f, {min: 2, boost: 5 * tb}));
+  const nm = G.rift.muts.length;
+  for (let i = 0; i < 2 + (nm >= 3 ? 1 : 0); i++) dropAt(e.x, e.y, genItem(f, {rarity: 3}));
+  for (let i = 0; i < 4 + nm * 2; i++) dropAt(e.x, e.y, genItem(f, {min: 2, boost: 5 * tb}));
   for (let i = 0; i < 8; i++) dropAt(e.x, e.y, null, {gold: Math.round(ri(30, 70) * Math.pow(1.13, G.floor) * (1 + P.s.gf / 100) * torGold())});
   if (L > (P.riftBest || 0)) { P.riftBest = L; toast(`🌀 Rift ${L} สำเร็จ! ปลดล็อก Rift ${L + 1}`, '#7ae6ff'); }
   else toast(`🌀 Rift ${L} สำเร็จ!`, '#7ae6ff');
@@ -431,6 +529,10 @@ function riftLoot(e) {
 function riftTick(dt) {
   const R_ = G.rift; if (!R_ || R_.stage === 'done') return;
   R_.t -= dt;
+  if (R_.muts.includes('meteor') && R_.stage !== 'done') {
+    R_.mt -= dt;
+    if (R_.mt <= 0) { R_.mt = 3; const x = clamp(P.x + rnd(-280, 280), WALL + 60, G.w - WALL - 60), y = clamp(P.y + rnd(-280, 280), WALL + 60, G.h - WALL - 60); teleCirc(x, y, 95, 1.1, () => blastP(x, y, 95, dmgBase(G.floor) * 2.4, null, '#ff6a30'), '#ff6a30'); }
+  }
   if (R_.stage === 'clear') {
     const left = G.enemies.filter(e => e.hp > 0).length;
     if (left <= Math.max(0, Math.round(G.total * .03))) {
@@ -603,6 +705,8 @@ function killEnemy(e) {
   if (Math.random() < .55) dropAt(e.x, e.y, null, {gold: Math.round(ri(3, 9) * Math.pow(1.13, f) * (1 + s.gf / 100) * (e.champ ? 4 : 1) * torGold())});
   if (Math.random() < .07) dropAt(e.x, e.y, null, {globe: true});
   const il = f + (e.champ ? 1 : 0) + 2 * (G.tor || 0), tb = 1 + .25 * (G.tor || 0), tmf = 25 * (G.tor || 0);
+  if (e.gob) goblinLoot(e);
+  if (e.wave && --e.wave.left <= 0) chestLoot(e.wave);
   if (e.boss) { if (G.rift) riftLoot(e); else bossLoot(e); }
   else if (e.champ) { for (let i = 0; i < ri(2, 3); i++) dropAt(e.x, e.y, genItem(il, {min: 1, boost: 3 * tb, mf: s.mf + tmf})); }
   else if (Math.random() < .09 + (s.mf + tmf) / 4000) dropAt(e.x, e.y, genItem(il, {boost: tb, mf: s.mf + tmf}));
@@ -760,9 +864,11 @@ function castSkill(id) {
   const cost = free ? 0 : sk.mana;
   if (P.mana < cost) { if (!P.noMana) { ftext(P.x, P.y - 30, 'มานาไม่พอ', '#6fa8ff', 13); P.noMana = .6; } return false; }
   const q = sk.p(r);
+  let cdm = 1;
+  for (const l of (MODS_BY[id] || [])) if (P.s.leg[l]) { SKMOD[l].fn(q); cdm *= SKMOD[l].cd; }
   if (KIND[sk.kind](q, sk, r) === false) return false;
   P.mana -= cost; P.castT = .3;
-  if (!free) { P.cd[id] = P.cdMax[id] = Math.max(.3, sk.cd * (1 - P.s.cdr / 100)); }
+  if (!free) { P.cd[id] = P.cdMax[id] = Math.max(.3, sk.cd * cdm * (1 - P.s.cdr / 100)); }
   return true;
 }
 function playerBasic() {
@@ -841,6 +947,7 @@ function updateEnemy(e, dt) {
   tickStatus(e, dt);
   if (e.dead) return;
   if (e.boss) { bossAI(e, dt); return; }
+  if (e.ai === 'goblin') { goblinAI(e, dt); return; }
   if (e.st.stun) return;
   const sp = e.spd * (e.st.chill ? .55 : 1) * (e.st.blind ? .75 : 1);
   const dP = dist(e.x, e.y, P.x, P.y);
@@ -1147,6 +1254,7 @@ function update(dt) {
       refreshPanel();
     }
   }
+  for (const pr of G.props) if (!pr.used && dist(P.x, P.y, pr.x, pr.y) < pr.r + P.r) activateProp(pr);
   riftTick(dt);
   // portal
   if (G.portal && dist(P.x, P.y, G.portal.x, G.portal.y) < 50 && mode === 'play') { sfx('portal'); nextFloor(); return; }
@@ -1169,7 +1277,8 @@ function drawMinimap() {
   const w = mmc.width, h = mmc.height, sx = w / G.w, sy = h / G.h;
   mmx.clearRect(0, 0, w, h); mmx.fillStyle = 'rgba(8,8,14,.8)'; mmx.fillRect(0, 0, w, h);
   mmx.fillStyle = 'rgba(255,255,255,.12)'; for (const o of G.obs) { mmx.beginPath(); mmx.arc(o.x * sx, o.y * sy, Math.max(1.5, o.r * sx), 0, TAU); mmx.fill(); }
-  for (const e of G.enemies) { mmx.fillStyle = e.boss ? '#ff40ff' : e.champ ? '#ffb030' : '#e04040'; const s = e.boss ? 5 : e.champ ? 3 : 2; mmx.fillRect(e.x * sx - s / 2, e.y * sy - s / 2, s, s); }
+  for (const e of G.enemies) { mmx.fillStyle = e.gob ? '#ffd34d' : e.boss ? '#ff40ff' : e.champ ? '#ffb030' : '#e04040'; const s = e.boss ? 5 : e.champ ? 3 : 2; mmx.fillRect(e.x * sx - s / 2, e.y * sy - s / 2, s, s); }
+  for (const pr of G.props) { mmx.fillStyle = pr.used ? '#555' : pr.k === 'chest' ? '#e08a40' : SHRINES[pr.type].col; mmx.fillRect(pr.x * sx - 2, pr.y * sy - 2, 4, 4); }
   if (G.portal) { mmx.fillStyle = '#7ae6ff'; mmx.beginPath(); mmx.arc(G.portal.x * sx, G.portal.y * sy, 4, 0, TAU); mmx.fill(); }
   mmx.fillStyle = '#5aff8a'; mmx.fillRect(P.x * sx - 2, P.y * sy - 2, 4, 4);
   mmx.strokeStyle = 'rgba(255,255,255,.25)'; mmx.strokeRect(.5, .5, w - 1, h - 1);

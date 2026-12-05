@@ -96,6 +96,7 @@ function drawEnemy(e) {
   if (e.boss) yoff = Math.round(Math.sin(G.t * 2.5) * 2) * PS * (e.bid === 'gorrak' ? 0 : 1);
   let tint = null, tA = .45;
   if (e.atk > 0 || e.fuse > 0) { tint = '#ff3020'; tA = .35 + .2 * Math.sin(G.t * 30); }
+  else if (e.gob) { tint = '#ffd34d'; tA = .55; }
   else if (e.st.chill) tint = '#8fe0ff'; else if (e.st.poison) tint = '#8be04a'; else if (e.st.burn) tint = '#ff7a3d';
   let lunge = 0; if (e.atk > 0) lunge = Math.cos(e.face) * PS;
   const h = drawSpr(c, set, x + lunge, fy + yoff, {flip: Math.cos(e.face) < 0, flash: e.hitT > 0, tint, tintA: tA, alpha: e.alpha, sc, frame: moving ? ph : 0, glow: e.boss ? e.col : null});
@@ -111,6 +112,7 @@ function drawEnemy(e) {
     c.fillStyle = e.champ ? EAFFIX[e.aff[0]].c : '#e03a3a'; c.fillRect(bx, by, Math.round(w * Math.max(0, e.hp / e.max) / PS) * PS, PS);
     if (e.shield > 0) { c.fillStyle = '#b0b8ff'; c.fillRect(bx, by - PS, Math.round(w * Math.min(1, e.shield / e.max) / PS) * PS, PS); }
   }
+  if (e.gob) { c.strokeStyle = '#ffd34d'; c.lineWidth = 3; c.globalAlpha = .8; ell(c, x, fy, r + 7 + Math.sin(G.t * 8) * 2, (r + 7) * .42); c.stroke(); c.globalAlpha = 1; LABELS.push({x, y: top - 14, t: '💰 Treasure Imp', col: '#ffd34d'}); }
   if (e.champ) LABELS.push({x, y: top - 14, t: e.aff.map(a => EAFFIX[a].n).join(' ') + ' ' + e.name, col: EAFFIX[e.aff[0]].c});
 }
 function drawPlayer() {
@@ -161,6 +163,26 @@ function drawPillar(o) {
   c.fillStyle = side; ell(c, o.x, by, rx, ry); c.fill();
   c.fillStyle = top; ell(c, o.x, by - h, rx, ry); c.fill();
   c.strokeStyle = z.acc; c.globalAlpha = .5; c.lineWidth = PS * .7; ell(c, o.x, by - h, rx, ry); c.stroke(); c.globalAlpha = 1;
+}
+function drawProp(p) {
+  const c = lx, px = Math.round(p.x / PS) * PS, py = Math.round(p.y / PS) * PS, near = dist(p.x, p.y, P.x, P.y) < 260;
+  c.fillStyle = 'rgba(0,0,0,.4)'; ell(c, p.x, p.y + 8, 22, 8); c.fill();
+  if (p.k === 'shrine') {
+    const S = SHRINES[p.type], col = p.used ? '#555a66' : S.col, pulse = p.used ? 0 : .5 + .5 * Math.sin(G.t * 3);
+    if (!p.used) { c.globalAlpha = .25 + .2 * pulse; c.fillStyle = S.col; ell(c, p.x, p.y + 4, 30 + pulse * 6, 12); c.fill(); c.globalAlpha = 1; }
+    c.fillStyle = '#2a2833'; c.fillRect(px - PS * 4, py - PS, PS * 8, PS * 3); c.fillStyle = '#3c3a48'; c.fillRect(px - PS * 3, py - PS * 8, PS * 6, PS * 8);
+    c.fillStyle = '#4c4a5c'; c.fillRect(px - PS * 3, py - PS * 8, PS * 2, PS * 8);
+    c.fillStyle = col; c.fillRect(px - PS * 2, py - PS * 6, PS * 4, PS * 2); c.fillRect(px - PS, py - PS * 12 - (p.used ? 0 : Math.round(pulse * PS)), PS * 2, PS * 3);
+    if (!p.used) { c.fillStyle = '#fff'; c.fillRect(px - PS, py - PS * 12 - Math.round(pulse * PS), PS, PS); }
+    if (near || !p.used) LABELS.push({x: p.x, y: p.y - 58, t: p.used ? S.n + ' (ใช้แล้ว)' : S.n, col: p.used ? '#778' : S.col});
+  } else {
+    const hot = !p.used;
+    if (hot) { c.globalAlpha = .3 + .2 * Math.sin(G.t * 4); c.fillStyle = '#ff3a3a'; ell(c, p.x, p.y + 4, 30, 11); c.fill(); c.globalAlpha = 1; }
+    c.fillStyle = '#4a2c14'; c.fillRect(px - PS * 4, py - PS * 5, PS * 8, PS * 6); c.fillStyle = '#6a4220'; c.fillRect(px - PS * 4, py - PS * 5, PS * 8, PS * 2);
+    c.fillStyle = hot ? '#c03030' : '#222'; c.fillRect(px - PS, py - PS * 4, PS * 2, PS * 3); c.fillStyle = '#2a1a0c'; c.fillRect(px - PS * 4, py - PS * 3, PS * 8, PS);
+    if (!hot) { c.fillStyle = '#0d0b12'; c.fillRect(px - PS * 3, py - PS * 6, PS * 6, PS); }
+    if (near || hot) LABELS.push({x: p.x, y: p.y - 32, t: hot ? '📦 หีบสาป (ระวังซุ่มโจมตี)' : '📦 เปิดแล้ว', col: hot ? '#ff8a8a' : '#778'});
+  }
 }
 function drawDrop(d) {
   const c = lx, b = Math.max(0, Math.sin(Math.min(d.t, 1) * Math.PI) * d.vz * (1 - Math.min(d.t, 1)) * .5);
@@ -213,6 +235,7 @@ function render() {
     else { g.save(); g.translate(t.x, t.y); g.rotate(t.a); g.globalAlpha = .15 + .35 * k; g.fillStyle = t.col; g.fillRect(0, -t.w / 2, t.len * Math.min(1, k * 3), t.w); g.globalAlpha = .75; g.strokeStyle = t.col; g.lineWidth = PS; g.strokeRect(0, -t.w / 2, t.len, t.w); g.restore(); }
     g.globalAlpha = 1;
   }
+  for (const pr of G.props) if (vis(pr)) drawProp(pr);
   for (const d of G.drops) if (vis(d)) drawDrop(d);
   // y-sorted entities incl. pillars
   const ents = [];
