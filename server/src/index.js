@@ -122,8 +122,9 @@ export class Room extends DurableObject {
       const msg = String(m.m || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100); if (!msg) return;
       const o = {t: 'c', i: me.id, n: me.name, m: msg}; this.bcast(null, o);
     } else if (m.t === 'k') {
-      if (now - (me.k || 0) < 120) return; me.k = now; ws.serializeAttachment(me);
-      this.bcast(ws, {t: 'k', i: me.id, a: Math.round((+m.a || 0) * 100) / 100, s: String(m.s || '').slice(0, 24)});
+      if (now - (me.k || 0) < 60) return; me.k = now; ws.serializeAttachment(me);
+      const nn = v => Number.isFinite(+v) ? Math.max(-1e5, Math.min(1e5, Math.round(+v))) : undefined;
+      this.bcast(ws, {t: 'k', i: me.id, a: Math.round((+m.a || 0) * 100) / 100, s: String(m.s || '').slice(0, 24), r: Math.max(0, Math.min(20, +m.r | 0)), tx: nn(m.tx), ty: nn(m.ty)});
     } else if (!sim) return;
     /* ---- shared-world messages (map rooms only) ---- */
     else if (m.t === 'dq' || m.t === 'chest') {            // guest -> host: damage reports / chest requests

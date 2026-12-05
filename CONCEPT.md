@@ -75,3 +75,5 @@ everyone else mirrors those monsters ("puppets") and reports their hits to the h
 - Floors / Rift / the hub dummy stay single-player.
 - Limits: this is NOT full server-side anti-cheat — the host's browser decides monster state, so a modified host could cheat inside that room;
   saved characters are still validated by the server (see server/src/validate.js).
+
+- Other players' skills are replayed as damage-free visuals (`netGhost`: arcs, rings, harmless projectiles, ghost minions that follow their owner).

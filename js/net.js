@@ -115,7 +115,7 @@ function netMsg(m) {
   else if (m.t === 'join') netAdd(m);
   else if (m.t === 'leave') NET.others.delete(m.i);
   else if (m.t === 'p') { const o = NET.others.get(m.i); if (o) { o.tx = m.x; o.ty = m.y; o.f = m.f; o.a = m.a; o.dd = m.d; } }
-  else if (m.t === 'k') { const o = NET.others.get(m.i); if (o) { o.kt = Date.now(); o.ka = m.a; } }
+  else if (m.t === 'k') { const o = NET.others.get(m.i); if (o) { o.kt = Date.now(); o.ka = m.a; try { netGhost(o, m); } catch (e) {} } }
   else if (m.t === 'c') { chatLine(m.n, m.m, m.i === NET.myId); const o = NET.others.get(m.i); if (o) { o.bub = m.m; o.bt = Date.now(); } }
 }
 function netAdd(p) { NET.others.set(p.i, {id: p.i, n: p.n, cls: p.c, l: p.l, x: p.x, y: p.y, tx: p.x, ty: p.y, f: 0, a: 0, kt: 0, bub: '', bt: 0}); }
@@ -124,9 +124,53 @@ setInterval(() => {
   const s = JSON.stringify({t: 'p', x: Math.round(P.x), y: Math.round(P.y), f: Math.round(P.face * 100) / 100, a: P.castT > 0 || P.dash ? 1 : 0, d: P.hp <= 0 ? 1 : 0}), now = Date.now();
   if (s !== NET.lastSent || now - NET.sendT > 1500) { NET.lastSent = s; NET.sendT = now; NET.ws.send(s); }
 }, 150);
-{ // let other players see when we cast
-  const _cs = castSkill;
-  castSkill = function (id) { const r = _cs.apply(this, arguments); if (NET.ws && NET.ws.readyState === 1 && P.castT > 0) NET.ws.send(JSON.stringify({t: 'k', a: Math.round(P.face * 100) / 100, s: id})); return r; };
+{ // let other players see when we cast (they replay a damage-free copy of the skill's visuals)
+  const kmsg = (id, r) => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify({t: 'k', a: Math.round(aimA() * 100) / 100, s: id, r: r | 0, tx: Math.round(mouse.wx), ty: Math.round(mouse.wy)})); };
+  const _cs = castSkill, _pb = playerBasic;
+  castSkill = function (id) { const r = _cs.apply(this, arguments); if (r) kmsg(id, skillRank(id)); return r; };
+  playerBasic = function () { const b = P.bcd; const r = _pb.apply(this, arguments); if (b <= 0 && P.bcd > 0) kmsg('~', 1); return r; };
+}
+/* a damage-free replay of another player's skill: rings, arcs, harmless projectiles, ghost minions */
+function netGhost(o, m) {
+  if (!G || !G.vfx || G.vfx.length > 80 || mode === 'dead') return;
+  const id = String(m.s || ''), basic = id === '~', cc = basic ? CLASSES[o.cls] : null;
+  const sk = basic ? (cc && cc.basic) : (Object.prototype.hasOwnProperty.call(SK, id) ? SK[id] : null);
+  if (!sk) return;
+  let q; try { q = sk.p(basic ? undefined : clamp(m.r | 0, 1, 15)); } catch (e) { return; }
+  if (!q) return;
+  const a = +m.a || 0, el = ELEM[q.el], col = q.col || (el ? el.c : '#fff'), X = () => o.tx, Y = () => o.ty;
+  const tp = rng => { rng = rng || 300; let dx = (Number.isFinite(m.tx) ? m.tx : o.tx + Math.cos(a) * rng) - o.tx, dy = (Number.isFinite(m.ty) ? m.ty : o.ty + Math.sin(a) * rng) - o.ty; const d = Math.hypot(dx, dy) || 1, k = Math.min(1, rng / d); return {x: o.tx + dx * k, y: o.ty + dy * k}; };
+  switch (sk.kind) {
+    case 'arc': { const rg = q.range || 80; vfxArc(X(), Y(), a, rg, q.arc || 2, col, .16); fxPlay('slash', X() + Math.cos(a) * rg * .55, Y() + Math.sin(a) * rg * .55, Math.max(.9, rg / 62), .22, 0, a);
+      for (let i = 1; i < Math.min(q.hits || 1, 4); i++) later(i * .11, () => { vfxArc(o.tx, o.ty, a, rg, q.arc || 2, col, .16); }); break; }
+    case 'proj': {
+      const n = Math.min(q.n || 1, 14), waves = Math.min(q.waves || 1, 4), full = q.spread >= TAU - .01;
+      const g = Object.assign({}, q, {coef: 0, aoe: 0, pulse: null, split: 0, homing: 0, ret: 0, pierce: 0, crit: 0});
+      const fire = w => { for (let i = 0; i < n; i++) { const ang = q.rand ? a + (Math.random() - .5) * q.spread : full ? a + TAU * i / n + (w ? TAU / n / 2 : 0) : a + (n > 1 ? (i / (n - 1) - .5) * q.spread : 0); spawnProj(o.tx + Math.cos(ang) * 18, o.ty + Math.sin(ang) * 18, ang, g, {ghost: true, pierce: 0}); } };
+      fire(0); for (let w = 1; w < waves; w++) later(w * (q.wi || .25), () => fire(w)); break; }
+    case 'nova': for (let w = 0; w < Math.min(q.waves || 1, 4); w++) later(w * .26, () => vfxRing(o.tx, o.ty, q.radius || 120, col, .45, 8)); break;
+    case 'zone': {
+      const t = q.at === 'self' ? {x: o.tx, y: o.ty} : tp(q.range), cnt = Math.min(q.count || 1, 6), rad = q.radius || 90;
+      for (let i = 0; i < cnt; i++) later(i * (q.stag || .12) + (q.delay || 0), () => { const ox = cnt > 1 ? rnd(-(q.spread || 60), q.spread || 60) : 0, oy = cnt > 1 ? rnd(-(q.spread || 60), q.spread || 60) : 0; vfxRing(t.x + ox, t.y + oy, rad, col, .45, 6); burst(t.x + ox, t.y + oy, col, 8, 120, .5, 3); });
+      if (q.dur && q.tick) for (let k = 1; k <= Math.min(8, Math.floor(q.dur / q.tick)); k++) later((q.delay || 0) + k * q.tick, () => vfxRing(t.x, t.y, rad, col, .3, 3));
+      break; }
+    case 'dash': burst(o.tx, o.ty, col, 10, 140, .4, 3); for (let k = 1; k < 5; k++) later(k * .04, () => burst(o.tx, o.ty, col, 5, 80, .3, 2.5)); break;
+    case 'buff': vfxRing(X(), Y(), 60, q.col || '#fff', .5, 6); if (q.shield || q.inv) later(.1, () => vfxRing(o.tx, o.ty, 44, '#9fe', .5, 4)); break;
+    case 'spin': { const nn = Math.min(10, Math.floor((q.dur || 1) / .2)); for (let k = 0; k < nn; k++) later(k * .2, () => vfxRing(o.tx, o.ty, (q.radius || 90), col, .25, 5)); break; }
+    case 'blink': case 'step': burst(o.tx, o.ty, col, 14, 150, .4, 3); vfxRing(X(), Y(), q.radius || 90, col, .35, 5); later(.12, () => { burst(o.tx, o.ty, col, 14, 150, .4, 3); vfxRing(o.tx, o.ty, q.radius || 90, col, .3, 5); }); break;
+    case 'chain': { const t = tp(300); vfxBolt(X(), Y(), t.x, t.y, col); break; }
+    case 'strikes': case 'mark': { const t = tp(q.range || 300); vfxRing(t.x, t.y, q.radius || 60, col, .5, 5); break; }
+    case 'summon': {
+      const cap = Math.min(q.cap || q.n || 1, 6), mine = G.minions.filter(mm => mm.ghost === o.id && mm.type === q.type);
+      const T = {skel: 11, golem: 24, mage: 10, hound: 9, totem: 12}[q.type] || 10;
+      for (let i = 0; i < Math.min(q.n || 1, 4); i++) {
+        if (mine.length + i >= cap) { const old = G.minions.find(mm => mm.ghost === o.id && mm.type === q.type); if (old) G.minions.splice(G.minions.indexOf(old), 1); }
+        const ang = rnd(0, TAU), tt = q.type === 'totem' ? tp(260) : {x: o.tx + Math.cos(ang) * 40, y: o.ty + Math.sin(ang) * 40};
+        G.minions.push({type: q.type, x: tt.x, y: tt.y, r: T, hp: 1, max: 1, coef: 0, life: Math.min(q.dur || 10, 30), acd: 0, spd: q.type === 'hound' ? 300 : q.type === 'golem' ? 150 : 190, atk: 0, gol: q.type === 'golem', el: q.el || 'shadow', sk: sk.id, ghost: o.id, cls: o.cls, wx: rnd(-80, 80), wy: rnd(-80, 80)});
+        burst(tt.x, tt.y, '#c58bff', 8, 100, .5, 3);
+      }
+      break; }
+  }
 }
 
 /* ---------- chat ---------- */
@@ -151,8 +195,8 @@ document.addEventListener('keydown', e => {
 
 /* ---------- drawing other players (called from render.js) ---------- */
 function drawOther(o) {
-  const c = lx; o.x += (o.tx - o.x) * .3; o.y += (o.ty - o.y) * .3;
-  const {x, y} = o, r = 13, fy = y + r * .75, set = classSprite(o.cls), moving = Math.hypot(o.tx - o.x, o.ty - o.y) > 4, ph = Math.floor(G.t * 9) % 2, dir = Math.cos(o.f) >= 0 ? 1 : -1;
+  const c = lx; o.tx += (o.tx - o.tx) * .3; o.ty += (o.ty - o.ty) * .3;
+  const {x, y} = o, r = 13, fy = y + r * .75, set = classSprite(o.cls), moving = Math.hypot(o.tx - o.tx, o.ty - o.ty) > 4, ph = Math.floor(G.t * 9) % 2, dir = Math.cos(o.f) >= 0 ? 1 : -1;
   c.fillStyle = 'rgba(0,0,0,.45)'; ell(c, x, fy, r * 1.1, r * .45); c.fill();
   c.strokeStyle = '#6fd0ff'; c.globalAlpha = .55; c.lineWidth = 3; ell(c, x, fy, r + 7, (r + 7) * .45); c.stroke(); c.globalAlpha = 1;
   const yoff = moving && ph ? -PS : 0, wa = o.a ? o.f : (dir > 0 ? -.9 : Math.PI + .9);

@@ -144,6 +144,24 @@ function drawMinion(m) {
     c.fillStyle = '#6a6475'; c.fillRect(bx, by + PS * 4, PS * 6, PS * 6); c.fillStyle = '#8a849a'; c.fillRect(bx, by + PS * 4, PS * 6, PS * 2);
     c.fillStyle = ec; c.shadowColor = ec; c.shadowBlur = 5; c.fillRect(bx + PS, by, PS * 4, PS * 4); c.shadowBlur = 0;
     c.fillStyle = '#fff'; c.fillRect(bx + PS * 2, by + PS, PS, PS); h = 36;
+  } else if (m.sk === 'r_hawk') {
+    const fl = Math.floor(G.t * 9 + x) % 2, by = fy - 30 + Math.sin(G.t * 4 + x) * 3, hx = Math.round(x / PS) * PS, hy = Math.round(by / PS) * PS;
+    c.globalAlpha = .4; c.fillStyle = '#ffe9a0'; ell(c, x, by, 26, 12); c.fill(); c.globalAlpha = 1;
+    c.fillStyle = OUTLINE; c.fillRect(hx - PS * 7, hy - PS * 2 - (fl ? PS * 2 : 0), PS * 14, PS * 5 + (fl ? PS * 2 : 0)); c.fillRect(hx - PS * 2, hy - PS * 4, PS * 6, PS * 8);
+    c.fillStyle = '#9a7a52'; c.fillRect(hx - PS * 6, hy - PS - (fl ? PS * 2 : 0), PS * 12, PS * 3); c.fillStyle = '#c8a878'; c.fillRect(hx - PS, hy - PS * 3, PS * 4, PS * 6);
+    c.fillStyle = '#f2ead8'; c.fillRect(hx + PS, hy - PS * 3, PS * 2, PS * 2); c.fillStyle = '#e8b040'; c.fillRect(hx + PS * 3, hy - PS * 2, PS, PS); c.fillStyle = '#101018'; c.fillRect(hx + PS, hy - PS * 3, PS, PS);
+    h = 46;
+  } else if (m.sk === 'r_wolf') {
+    const fl = Math.floor(G.t * 10 + x) % 2, face = m.face || 1, wx = Math.round(x / PS) * PS, wy = Math.round(fy / PS) * PS;
+    c.save(); c.translate(wx, wy); c.scale(face, 1);
+    c.fillStyle = OUTLINE; c.fillRect(-PS * 7, -PS * 8, PS * 13, PS * 7); c.fillRect(PS * 3, -PS * 10, PS * 6, PS * 7); c.fillRect(-PS * 9, -PS * 9, PS * 4, PS * 4); c.fillRect(-PS * 7, -PS * 2, PS * 13, PS * 5);
+    c.fillStyle = '#8d939e'; c.fillRect(-PS * 6, -PS * 7, PS * 11, PS * 5); c.fillStyle = '#b8bec8'; c.fillRect(-PS * 6, -PS * 7, PS * 11, PS * 2); c.fillRect(PS * 4, -PS * 9, PS * 4, PS * 4);
+    c.fillStyle = '#5a606a'; c.fillRect(-PS * 6, -PS * 3, PS * 2, PS * (fl ? 3 : 2)); c.fillRect(-PS, -PS * 3, PS * 2, PS * (fl ? 2 : 3)); c.fillRect(PS * 3, -PS * 3, PS * 2, PS * (fl ? 3 : 2));
+    c.fillRect(-PS * 8, -PS * 8, PS * 3, PS * 2);
+    c.fillStyle = '#ffd24a'; c.fillRect(PS * 6, -PS * 8, PS, PS); c.fillStyle = '#101018'; c.fillRect(PS * 8, -PS * 7, PS, PS);
+    c.restore(); h = 34;
+  } else if (m.sk === 'a_clones') {
+    h = drawSpr(c, classSprite(m.cls || P.cls), x, fy, {frame: Math.floor(G.t * 8 + x) % 2, flip: (m.face || 1) < 0, alpha: .78, tint: '#2a1a4a', tintA: .65, glow: '#8a5aff'});
   } else {
     const key = m.gol ? 'golem' : m.type === 'hound' ? 'imp' : 'skel', set = monsterSprite(key, G.zone.acc), ph = Math.floor(G.t * 8 + x) % 2;
     h = drawSpr(c, set, x, fy, {frame: ph, sc: m.gol ? 1.3 : m.type === 'hound' ? 1.1 : m.type === 'mage' ? .95 : 1, tint: ec, tintA: m.type === 'skel' || m.gol ? .12 : .35});
@@ -252,7 +270,7 @@ function render() {
   for (const o of G.obs) if (vis(o)) ents.push({k: 'o', o, y: o.y + o.r * .45});
   for (const e of G.enemies) if (vis(e)) ents.push({k: 'e', o: e, y: e.y});
   for (const m of G.minions) ents.push({k: 'm', o: m, y: m.y});
-  if (NET.on && NET.ws) for (const o of NET.others.values()) if (vis(o)) ents.push({k: 'x', o, y: o.y});
+  if (NET.on && NET.ws) for (const o of NET.others.values()) { if (Math.abs(o.tx - o.x) + Math.abs(o.ty - o.y) > 360) { o.x = o.tx; o.y = o.ty; } if (vis(o)) ents.push({k: 'x', o, y: o.y}); }
   ents.push({k: 'p', y: P.y});
   ents.sort((a, b) => a.y - b.y);
   for (const e of ents) { if (e.k === 'o') drawPillar(e.o); else if (e.k === 'e') drawEnemy(e.o); else if (e.k === 'm') drawMinion(e.o); else if (e.k === 'x') drawOther(e.o); else drawPlayer(); }
@@ -316,7 +334,11 @@ function render() {
 
 /* ---------------- pixel FX helpers (frames from sprites.js FX sheet) ---------------- */
 const EL_FX = {phys: 'hit', fire: 'fire', cold: 'ice', lightning: 'lightning', poison: 'poison', holy: 'holy', shadow: 'shadow'};
-function fxPlay(name, x, y, sc = 1, dur = .4, yoff = 0) {
+function fxPlay(name, x, y, sc = 1, dur = .4, yoff = 0, rot = 0) {
   const fr = getFx()[name]; if (!fr) return;
-  addVfx(dur, (c, k) => { const f = fr[Math.min(fr.length - 1, Math.floor(k * fr.length))], s = f.width * PS * sc; c.drawImage(f, Math.round((x - s / 2) / PS) * PS, Math.round((y - s / 2 + yoff) / PS) * PS, s, s); });
+  addVfx(dur, (c, k) => {
+    const f = fr[Math.min(fr.length - 1, Math.floor(k * fr.length))], s = f.width * PS * sc;
+    if (rot) { c.save(); c.translate(Math.round(x / PS) * PS, Math.round((y + yoff) / PS) * PS); c.rotate(rot); c.drawImage(f, -s / 2, -s / 2, s, s); c.restore(); }
+    else c.drawImage(f, Math.round((x - s / 2) / PS) * PS, Math.round((y - s / 2 + yoff) / PS) * PS, s, s);
+  });
 }

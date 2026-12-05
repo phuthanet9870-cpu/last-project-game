@@ -291,7 +291,7 @@ function usePotion() {
   if (P.potions <= 0 || P.pcd > 0 || P.hp >= P.maxHp) return;
   P.potions--; P.pcd = 5;
   const h = P.maxHp * .5; P.hp = Math.min(P.maxHp, P.hp + h);
-  ftext(P.x, P.y - 30, '+' + fmt(h), '#5aff8a', 18); burst(P.x, P.y, '#ff5a6a', 14, 120, .6, 3); sfx('pick');
+  ftext(P.x, P.y - 30, '+' + fmt(h), '#5aff8a', 18); burst(P.x, P.y, '#ff5a6a', 14, 120, .6, 3); healFx(P.x, P.y); sfx('pick');
 }
 function savePreset(i) { P.presets[i] = {slots: P.slots.slice()}; toast(`💾 บันทึก Hotbar เป็นบิลด์ ${i + 1} แล้ว`, '#9fe'); }
 function loadPreset(i) {
@@ -300,7 +300,8 @@ function loadPreset(i) {
   P.slots = Array(10).fill(null).map((_, k) => { const id = pr.slots[k]; return id && P.skills[id] ? id : null; });
   toast(`🔁 สลับเป็น Hotbar บิลด์ ${i + 1}`, '#9fe'); sfx('pick'); refreshPanel(); return true;
 }
-function healP(n) { if (n <= 0 || P.hp <= 0) return; P.hp = Math.min(P.maxHp, P.hp + n); }
+function healFx(x, y) { if (G && G.vfx.length < 90) fxPlay('heal', x, y - 16, 1.8, .6); }
+function healP(n) { if (n <= 0 || P.hp <= 0) return; P.hp = Math.min(P.maxHp, P.hp + n); if (n >= P.maxHp * .03 && (G.t - (P.hfx || -9)) > .4) { P.hfx = G.t; healFx(P.x, P.y); } }
 
 function hurtPlayer(dmg, src) {
   if (P.invT > 0 || P.divine > 0 || P.hp <= 0) return;
@@ -790,6 +791,7 @@ const KIND = {
     if (q.hits > 1) { const q2 = Object.assign({}, q, {hits: 1}); for (let i = 1; i < q.hits; i++) later(i * .11, () => KIND.arc(q2, sk, r, basic)); }
     const a = aimA(), range = q.range * (1 + P.s.area / 200), col = ELEM[q.el] ? ELEM[q.el].c : '#fff';
     vfxArc(P.x, P.y, a, range, q.arc, col, .16);
+    if (G.vfx.length < 90) fxPlay('slash', P.x + Math.cos(a) * range * .55, P.y + Math.sin(a) * range * .55, Math.max(.9, range / 62), .22, 0, a);
     let any = 0;
     for (const e of G.enemies) {
       if (e.hp <= 0) continue;
@@ -863,7 +865,7 @@ const KIND = {
       if (same.length + i >= cap) { const old = G.minions.find(m => m.type === q.type); if (old) G.minions.splice(G.minions.indexOf(old), 1); }
       const gol = q.type === 'golem', a = rnd(0, TAU), tp = q.type === 'totem' ? targetPoint(260) : {x: P.x + Math.cos(a) * 40, y: P.y + Math.sin(a) * 40};
       const hp = P.maxHp * T.hp * (1 + P.s.minHp / 100) + 40;
-      const m = {type: q.type, x: tp.x, y: tp.y, r: T.r, hp, max: hp, coef: q.coef, life: q.dur, acd: 0, spd: T.spd, atk: 0, gol, rng: T.rng, rate: T.rate, el: q.el || 'shadow'};
+      const m = {type: q.type, x: tp.x, y: tp.y, r: T.r, hp, max: hp, coef: q.coef, life: q.dur, acd: 0, spd: T.spd, atk: 0, gol, rng: T.rng, rate: T.rate, el: q.el || 'shadow', sk: sk && sk.id};
       G.minions.push(m); burst(m.x, m.y, '#c58bff', 10, 100, .5, 3);
     }
     sfx('cast');
@@ -940,7 +942,7 @@ function blastP(x, y, r, dmg, src, col) {
   vfxRing(x, y, r, col || '#ff6040', .35, 6); shake(5);
   if (netSim()) { netFx('bl', {x, y, r, col}); for (const o of netRemotes()) if (dist(x, y, o.x, o.y) < r + o.r * .5) netHit(o, dmg, src); }
   if (dist(x, y, P.x, P.y) < r + P.r * .5) hurtPlayer(dmg, src);
-  for (const m of G.minions) if (dist(x, y, m.x, m.y) < r + m.r) m.hp -= dmg;
+  for (const m of G.minions) if (!m.ghost && dist(x, y, m.x, m.y) < r + m.r) m.hp -= dmg;
   sfx('boom');
 }
 function segDist(px, py, x, y, a, len) {
@@ -978,7 +980,7 @@ function moveTo(e, tx, ty, sp, dt) {
 /* ---------------- enemy AI ---------------- */
 function findTarget(e) {
   let best = nearT(e.x, e.y), bd = dist(e.x, e.y, best.x, best.y);
-  for (const m of G.minions) { const d = dist(e.x, e.y, m.x, m.y); if (d < bd * .75 || d < 110) { if (d < bd + 60) { best = m; bd = d; } } }
+  for (const m of G.minions) { if (m.ghost) continue; const d = dist(e.x, e.y, m.x, m.y); if (d < bd * .75 || d < 110) { if (d < bd + 60) { best = m; bd = d; } } }
   return best;
 }
 function tickStatus(e, dt) {
@@ -1125,7 +1127,18 @@ function bossAttack(e, ph) {
 
 /* ---------------- minions ---------------- */
 function updateMinion(m, dt) {
+  const ox = m.x; updateMinion0(m, dt); if (Math.abs(m.x - ox) > .3) m.face = m.x > ox ? 1 : -1;
+}
+function updateMinion0(m, dt) {
   m.life -= dt;
+  if (m.ghost) {            // another player's minion: purely visual, follows its owner
+    if (m.life <= 0) { m.dead = true; burst(m.x, m.y, '#c58bff', 8, 100, .4, 3); return; }
+    const o = NET.others.get(m.ghost); if (!o) { m.dead = true; return; }
+    const tx = o.tx + (m.wx || 0), ty = o.ty + (m.wy || 0), d = dist(m.x, m.y, tx, ty);
+    if (m.spd > 0 && d > 50) { const a = angTo(m.x, m.y, tx, ty), sp = m.spd * (d > 300 ? 1.6 : 1) * dt; m.x += Math.cos(a) * Math.min(sp, d); m.y += Math.sin(a) * Math.min(sp, d); }
+    if (d > 700) { m.x = tx; m.y = ty; }
+    return;
+  }
   if (m.life <= 0 || m.hp <= 0) { m.dead = true; burst(m.x, m.y, '#c58bff', 8, 100, .4, 3); return; }
   let best = null, bd = m.rng || 420;
   for (const e of G.enemies) if (e.hp > 0) { const d = dist(m.x, m.y, e.x, e.y); if (d < bd) { bd = d; best = e; } }

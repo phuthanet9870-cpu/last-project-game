@@ -130,7 +130,7 @@ function spawnMapImp() {
 function usePad(p) {
   switch (p.k) {
     case 'warp': openPanel('warp'); return false;
-    case 'heal': P.hp = P.maxHp; P.mana = P.maxMana; P.potions = 3; P.buffs = []; recalc(); toast('💚 ฟื้นฟู HP / มานา / ยา เต็มแล้ว', '#5aff8a'); vfxRing(p.x, p.y, 110, '#5aff8a', .6, 6); burst(p.x, p.y, '#5aff8a', 20, 160, .7, 3); sfx('level'); return false;
+    case 'heal': P.hp = P.maxHp; P.mana = P.maxMana; P.potions = 3; P.buffs = []; recalc(); toast('💚 ฟื้นฟู HP / มานา / ยา เต็มแล้ว', '#5aff8a'); vfxRing(p.x, p.y, 110, '#5aff8a', .6, 6); healFx(P.x, P.y); healFx(p.x, p.y); burst(p.x, p.y, '#5aff8a', 20, 160, .7, 3); sfx('level'); return false;
     case 'smith': openPanel('inv'); return false;
     case 'skill': openPanel('skills'); return false;
     case 'rift': openPanel('pause'); return false;
