@@ -282,7 +282,7 @@ function startPlaying() {
 function renderTitle() {
   const sv = loadSave();
   $('contBox').innerHTML = sv ? `<button class="btn big" style="background:#2a4a2a;border-color:#6a6" onclick="continueGame()">▶ เล่นต่อ — ${CLASSES[sv.P.cls].icon} ${CLASSES[sv.P.cls].n} Lv.${sv.P.level} (ชั้นสูงสุด ${sv.P.maxFloor})</button>` : '';
-  $('classes').innerHTML = Object.entries(CLASSES).map(([id, c]) => `<div class="ccard" style="--c:${c.col}" onclick="pickClass('${id}')"><div class="ci">${c.icon}</div><h3>${c.n}</h3><div class="th">${c.th}</div><div class="st">${c.style}</div><p>${c.desc}</p><div class="sk">สกิล: ${c.skills.map(s => s.icon).join(' ')}</div></div>`).join('');
+  $('classes').innerHTML = Object.entries(CLASSES).map(([id, c]) => `<div class="ccard" style="--c:${c.col}" onclick="pickClass('${id}')"><div class="ci">${c.icon}</div><h3>${c.n}</h3><div class="th">${c.th}</div><div class="st">${c.style}</div><p>${c.desc}</p><div class="sk">สกิล ${c.skills.length}: ${c.skills.slice(0, 12).map(s => s.icon).join(' ')} …</div></div>`).join('');
 }
 let pendingClass = null;
 function pickClass(id) {
