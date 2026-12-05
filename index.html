@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RIFTBOUND — Browser ARPG</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud">
+  <div id="topL">
+    <div id="floorName">—</div>
+    <div id="progWrap"><div id="progBar"></div></div>
+    <div id="objective"></div>
+  </div>
+  <div id="topR">
+    <canvas id="mm" width="170" height="124"></canvas>
+    <div id="goldTxt">🪙 0</div>
+  </div>
+  <div id="bossBar"><div id="bossName"></div><div class="bar"><div id="bossFill"></div></div></div>
+  <div id="buffs"></div>
+  <div id="bottom">
+    <div class="orb hp"><div class="fill" id="hpFill"></div><span id="hpTxt"></span></div>
+    <div id="skillbar"></div>
+    <div class="orb mp"><div class="fill" id="mpFill"></div><span id="mpTxt"></span></div>
+  </div>
+  <div id="xpWrap"><div id="xpFill"></div><span id="xpTxt"></span></div>
+  <div id="menuBtns">
+    <button onclick="togglePanel('inv')">🎒 กระเป๋า <kbd>I</kbd></button>
+    <button onclick="togglePanel('skills')">📖 สกิล <kbd>T</kbd><i id="ptsDot"></i></button>
+    <button onclick="openPanel('pause')">⚙ เมนู <kbd>Esc</kbd></button>
+  </div>
+  <div id="toasts"></div>
+  <div id="banner"><h1></h1><p></p></div>
+</div>
+
+<div id="panel" class="hidden" onmousedown="if(event.target===this)closePanel()"><div id="panelBody"></div></div>
+<div id="dead" class="hidden"><div><h1>คุณพ่ายแพ้…</h1><p id="deadTxt"></p><button class="btn big" onclick="respawn()">ฟื้นคืนชีพที่จุดเช็คพอยต์</button></div></div>
+<div id="tip" class="hidden"></div>
+
+<div id="title">
+  <div class="tbox">
+    <h1>RIFTBOUND</h1>
+    <h2>ARPG บนเว็บ · ฟาร์ม · จัดบิลด์ · ล่าบอส</h2>
+    <div id="contBox"></div>
+    <p class="hint">เลือกคลาสเพื่อเริ่มตัวละครใหม่</p>
+    <div id="classes"></div>
+    <div class="ctrl">
+      <b>ควบคุม</b> &nbsp; <kbd>WASD</kbd> เดิน · <kbd>เมาส์ซ้าย</kbd> โจมตีปกติ (กดค้างได้) · <kbd>เมาส์ขวา</kbd>/<kbd>Q</kbd>/<kbd>E</kbd>/<kbd>R</kbd> สกิล ·
+      <kbd>Space</kbd> กลิ้งหลบ · <kbd>F</kbd> ยาฟื้นเลือด · <kbd>I</kbd> กระเป๋า · <kbd>T</kbd> สกิล/พาสซีฟ · <kbd>M</kbd> ปิดเสียง
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/items.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
