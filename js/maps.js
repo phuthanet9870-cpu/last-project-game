@@ -266,11 +266,17 @@ function planSpawns(M, def) {
   const {t, W, H, dist: d, rng} = M, cands = [];
   for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 4; x++) if (t[y * W + x] === 0 && d[y * W + x] >= 22 && clearAt(t, W, H, x, y, 1)) cands.push(y * W + x);
   for (let i = cands.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0, tmp = cands[i]; cands[i] = cands[j]; cands[j] = tmp; }
-  const target = Math.min(70, Math.round(M.floors / def.dens * 0.5)), cell = new Set(), groups = [], sp = 9;
-  for (const c of cands) {
-    const x = c % W, y = (c / W) | 0, k = ((x / sp) | 0) + ',' + ((y / sp) | 0);
-    if (cell.has(k)) continue; cell.add(k); groups.push({tx: x, ty: y});
-    if (groups.length >= target) break;
+  const target = Math.min(130, Math.round(M.floors / def.dens * 0.9)), groups = [];
+  let minD = Math.max(6, Math.sqrt(M.floors / target) * .95);     // even (blue-noise) spread over the whole map
+  for (let pass = 0; pass < 6 && groups.length < target * .85; pass++, minD *= .88) {
+    groups.length = 0; const bk = new Map(), cs = Math.ceil(minD);
+    for (const c of cands) {
+      const x = c % W, y = (c / W) | 0, bx = (x / cs) | 0, by = (y / cs) | 0; let ok = true;
+      for (let j = -1; j <= 1 && ok; j++) for (let i = -1; i <= 1 && ok; i++) { const l = bk.get((bx + i) + ',' + (by + j)); if (l) for (const q of l) if (Math.hypot(q.tx - x, q.ty - y) < minD) { ok = false; break; } }
+      if (!ok) continue;
+      const k = bx + ',' + by; if (!bk.has(k)) bk.set(k, []); const g = {tx: x, ty: y}; bk.get(k).push(g); groups.push(g);
+      if (groups.length >= target) break;
+    }
   }
   const pts = [];
   for (let i = 0; i < 40 && pts.length < 12; i++) { const c = cands[(rng() * cands.length) | 0]; if (c == null) break; const x = c % W, y = (c / W) | 0; if (d[c] > 30 && pts.every(p => Math.hypot(p.tx - x, p.ty - y) > 25)) pts.push({tx: x, ty: y}); }

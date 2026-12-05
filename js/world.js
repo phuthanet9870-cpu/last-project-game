@@ -91,12 +91,12 @@ function startMap(id) {
 }
 function spawnGroup(g) {
   const pool = G.map.mobs, main = pick(pool), sp = ET[main].spr || main;
-  const size = sp === 'imp' ? ri(5, 8) : sp === 'brute' ? ri(1, 2) : ri(3, 5);
+  const size = sp === 'imp' ? ri(2, 4) : sp === 'brute' ? 1 : ri(1, 3);
   g.mem = [];
   for (let k = 0; k < size; k++) {
     const type = Math.random() < .25 ? pick(pool) : main;
     let x = g.x, y = g.y;
-    for (let t = 0; t < 8; t++) { const xx = g.x + rnd(-80, 80), yy = g.y + rnd(-80, 80); if (!solidAtXY(xx, yy)) { x = xx; y = yy; break; } }
+    for (let t = 0; t < 8; t++) { const xx = g.x + rnd(-150, 150), yy = g.y + rnd(-150, 150); if (!solidAtXY(xx, yy)) { x = xx; y = yy; break; } }
     const e = mkEnemy(type, x, y, {pack: g.pid}); e.grp = g; pushOut(e); G.enemies.push(e); g.mem.push(e);
   }
   if (Math.random() < Math.min(.6, .14 + .03 * (G.tor || 0))) {
