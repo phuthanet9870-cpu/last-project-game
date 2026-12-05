@@ -966,7 +966,6 @@ function updateEnemy(e, dt) {
     bossAI(e, dt); return;
   }
   if (G.tiles && e.aggro && !e.gob && dist(e.x, e.y, P.x, P.y) > 1000) e.aggro = false;
-  if (G.safe) for (const z of G.safe) { const dd = dist(e.x, e.y, z.x, z.y); if (dd < z.r) { e.aggro = false; const a = angTo(z.x, z.y, e.x, e.y); e.x = z.x + Math.cos(a) * (z.r + 2); e.y = z.y + Math.sin(a) * (z.r + 2); resolveObs(e, e.r); return; } }
   if (e.ai === 'goblin') { goblinAI(e, dt); return; }
   if (e.st.stun) return;
   const sp = e.spd * (e.st.chill ? .55 : 1) * (e.st.blind ? .75 : 1);

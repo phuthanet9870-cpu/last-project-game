@@ -244,7 +244,6 @@ function render() {
     else { g.save(); g.translate(t.x, t.y); g.rotate(t.a); g.globalAlpha = .15 + .35 * k; g.fillStyle = t.col; g.fillRect(0, -t.w / 2, t.len * Math.min(1, k * 3), t.w); g.globalAlpha = .75; g.strokeStyle = t.col; g.lineWidth = PS; g.strokeRect(0, -t.w / 2, t.len, t.w); g.restore(); }
     g.globalAlpha = 1;
   }
-  if (G.safe) for (const z of G.safe) if (z.x > vx0 - z.r && z.x < vx1 + z.r && z.y > vy0 - z.r && z.y < vy1 + z.r) { g.globalAlpha = .07; g.fillStyle = '#7ae6ff'; g.beginPath(); g.ellipse(z.x, z.y, z.r, z.r, 0, 0, TAU); g.fill(); g.globalAlpha = .55; g.strokeStyle = '#7ae6ff'; g.lineWidth = PS; g.setLineDash([PS * 6, PS * 4]); g.beginPath(); g.ellipse(z.x, z.y, z.r, z.r, 0, 0, TAU); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
   if (G.pads) for (const pd of G.pads) if (vis(pd)) drawPad(pd);
   for (const pr of G.props) if (vis(pr)) drawProp(pr);
   for (const d of G.drops) if (vis(d)) drawDrop(d);
