@@ -4,6 +4,7 @@
    World is drawn to a low-res canvas (1 px = PS world px) and
    upscaled with nearest-neighbour. Text/HUD overlays are crisp.
    ============================================================ */
+const OUTLINE_ = 0;
 const lo = document.createElement('canvas'), lx = lo.getContext('2d');
 const LABELS = [];
 const hexA = (h, a) => { const p = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); return `rgba(${p[0]},${p[1]},${p[2]},${a})`; };
@@ -129,10 +130,20 @@ function drawPlayer() {
   if (P.dash) { c.globalAlpha = .35; drawSpr(c, set, x - Math.cos(P.dash.a) * 22, fy - Math.sin(P.dash.a) * 22, {alpha: .3, tint: CLASSES[P.cls].col, tintA: .8}); c.globalAlpha = 1; }
 }
 function drawMinion(m) {
-  const c = lx, {x, y, r} = m, set = monsterSprite(m.gol ? 'golem' : 'skel', G.zone.acc), fy = y + r * .75;
+  const c = lx, {x, y, r} = m, fy = y + r * .75, ec = ELEM[m.el] ? ELEM[m.el].c : '#b070ff';
   c.fillStyle = 'rgba(0,0,0,.4)'; ell(c, x, fy, r * 1.05, r * .42); c.fill();
-  const ph = Math.floor(G.t * 8 + x) % 2;
-  const h = drawSpr(c, set, x, fy, {flip: false, frame: ph, sc: m.gol ? 1.3 : 1, tint: '#b070ff', tintA: .15});
+  let h;
+  if (m.type === 'totem') {
+    const bx = Math.round((x - 9) / PS) * PS, by = Math.round((fy - 30) / PS) * PS;
+    c.fillStyle = OUTLINE; c.fillRect(bx - PS, by - PS, PS * 8, PS * 12);
+    c.fillStyle = '#6a6475'; c.fillRect(bx, by + PS * 4, PS * 6, PS * 6); c.fillStyle = '#8a849a'; c.fillRect(bx, by + PS * 4, PS * 6, PS * 2);
+    c.fillStyle = ec; c.shadowColor = ec; c.shadowBlur = 5; c.fillRect(bx + PS, by, PS * 4, PS * 4); c.shadowBlur = 0;
+    c.fillStyle = '#fff'; c.fillRect(bx + PS * 2, by + PS, PS, PS); h = 36;
+  } else {
+    const key = m.gol ? 'golem' : m.type === 'hound' ? 'imp' : 'skel', set = monsterSprite(key, G.zone.acc), ph = Math.floor(G.t * 8 + x) % 2;
+    h = drawSpr(c, set, x, fy, {frame: ph, sc: m.gol ? 1.3 : m.type === 'hound' ? 1.1 : m.type === 'mage' ? .95 : 1, tint: ec, tintA: m.type === 'skel' || m.gol ? .12 : .35});
+    if (m.type === 'mage') { c.fillStyle = ec; c.fillRect(Math.round((x + 9) / PS) * PS, Math.round((fy - 24) / PS) * PS, PS * 2, PS * 2); }
+  }
   const w = Math.max(8, Math.round(r * 2 / PS)) * PS, bx = Math.round((x - w / 2) / PS) * PS, by = Math.round((fy - h - 6) / PS) * PS;
   c.fillStyle = '#0d0b12'; c.fillRect(bx - PS, by - PS, w + PS * 2, PS * 3); c.fillStyle = '#a56bd9'; c.fillRect(bx, by, Math.round(w * Math.max(0, m.hp / m.max) / PS) * PS, PS);
 }

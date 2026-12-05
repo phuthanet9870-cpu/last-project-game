@@ -143,3 +143,20 @@ kbd{background:#2a2a36;border:1px solid #444;border-bottom-width:2px;border-radi
 #dead h1{font-size:36px}
 #hpTxt,#mpTxt,#goldTxt,#floorName{font-family:'Press Start 2P','Segoe UI',sans-serif;font-size:11px}
 .orb{border-radius:50%}
+
+/* 10-slot hotbar */
+#bottom{gap:8px}
+#skillbar{gap:4px}
+.slot{width:46px;height:46px;font-size:22px}
+.slot .key{font-size:9px}
+.slot .cdt{font-size:13px}
+.orb{width:84px;height:84px}
+.hbrow{display:flex;gap:6px;margin:4px 0 12px;flex-wrap:wrap}
+.hb{position:relative;width:52px;height:52px;border:2px solid #5a4d36;background:#0d0c12;border-radius:2px;display:flex;align-items:center;justify-content:center;font-size:26px;cursor:pointer}
+.hb span{position:absolute;left:0;right:0;bottom:-16px;text-align:center;font-size:10px;color:#aab}
+.hb.sel{border-color:#ffe14d;box-shadow:0 0 10px #ffe14d88}
+.hbrow{padding-bottom:16px}
+.skgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.skgrid .skcard{margin-bottom:0}
+.slotTag{margin-left:6px;font-size:10px;background:#3a5a3a;border:1px solid #6a6;border-radius:3px;padding:0 5px;color:#cfc}
+@media(max-width:1250px){.slot{width:40px;height:40px;font-size:19px}.orb{width:72px;height:72px}.skgrid{grid-template-columns:1fr}}

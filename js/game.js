@@ -75,7 +75,7 @@ function later(t, fn) { G.timers.push({t, fn}); }
 
 /* ---------------- player ---------------- */
 function newPlayer(cls) {
-  P = {cls, level: 1, xp: 0, pts: 0, gold: 0, skills: {}, pass: {}, slots: [null, null, null, null], inv: [], eq: {},
+  P = {cls, level: 1, xp: 0, pts: 0, gold: 0, skills: {}, pass: {}, slots: Array(10).fill(null), inv: [], eq: {},
     potions: 3, kills: 0, maxFloor: 1, cp: 1, x: 0, y: 0, r: 13, hp: 1, mana: 1, vx: 0, vy: 0,
     cd: {}, cdMax: {}, bcd: 0, dashCd: 0, buffs: [], shield: 0, invT: 0, divine: 0, hitT: 0, pcd: 0, potProg: 0,
     spin: null, dash: null, face: 0, castT: 0, s: null};
@@ -99,6 +99,7 @@ function loadGame(sv) {
   newPlayer(sv.P.cls);
   Object.assign(P, sv.P);
   P.cd = {}; P.cdMax = {}; P.buffs = [];
+  while (P.slots.length < 10) P.slots.push(null);
   Object.assign(SETTINGS, sv.settings || {});
   recalc(); P.hp = P.maxHp; P.mana = P.maxMana;
 }
@@ -395,11 +396,12 @@ function targetPoint(range) {
 }
 function spawnProj(x, y, a, q, extra) {
   const pr = {x, y, vx: Math.cos(a) * q.speed, vy: Math.sin(a) * q.speed, a, r: q.r * (q.shape === 'orb' ? areaMul() : 1), coef: q.coef, el: q.el, st: q.st, pierce: q.pierce + P.s.pierce,
-    life: q.life, aoe: q.aoe, aoeCoef: q.aoeCoef, pulse: q.pulse, pt: 0, col: q.col, shape: q.shape, hit: new Set(), tr: 0, crit: q.crit};
+    life: q.life, aoe: q.aoe, aoeCoef: q.aoeCoef, pulse: q.pulse, pt: 0, col: q.col, shape: q.shape, hit: new Set(), tr: 0, crit: q.crit, homing: q.homing, ret: q.ret, split: q.split, age: 0, life0: q.life};
   G.projs.push(Object.assign(pr, extra || {}));
 }
 const KIND = {
   arc(q, sk, r, basic) {
+    if (q.hits > 1) { const q2 = Object.assign({}, q, {hits: 1}); for (let i = 1; i < q.hits; i++) later(i * .11, () => KIND.arc(q2, sk, r, basic)); }
     const a = aimA(), range = q.range * (1 + P.s.area / 200), col = ELEM[q.el] ? ELEM[q.el].c : '#fff';
     vfxArc(P.x, P.y, a, range, q.arc, col, .16);
     let any = 0;
@@ -418,30 +420,35 @@ const KIND = {
     const fire = w => {
       const full = q.spread >= TAU - .01;
       for (let i = 0; i < n; i++) {
-        const ang = full ? a + TAU * i / n + (w ? TAU / n / 2 : 0) : a + (n > 1 ? (i / (n - 1) - .5) * q.spread : 0);
+        const ang = q.rand ? a + (Math.random() - .5) * q.spread : full ? a + TAU * i / n + (w ? TAU / n / 2 : 0) : a + (n > 1 ? (i / (n - 1) - .5) * q.spread : 0);
         spawnProj(P.x + Math.cos(ang) * 18, P.y + Math.sin(ang) * 18, ang, q);
       }
     };
-    fire(0); for (let w = 1; w < waves; w++) later(w * .25, () => fire(w));
+    fire(0); for (let w = 1; w < waves; w++) later(w * (q.wi || .25), () => fire(w));
     P.face = a; sfx(basic ? 'swing' : 'cast');
     if (basic) P.mana = Math.min(P.maxMana, P.mana + 1.5);
   },
   nova(q) {
+    for (let w = 1; w < (q.waves || 1); w++) later(w * .26, () => KIND.nova(Object.assign({}, q, {waves: 1})));
     const radius = q.radius * areaMul(), col = q.col || '#fff';
     vfxRing(P.x, P.y, radius, col, .45, 8); shake(q.shake || 4);
     let n = 0;
-    for (const e of enemiesIn(P.x, P.y, radius)) { strike(e, q.coef, q.el, q.st, {knock: q.knock}); if (q.heal && n < 6) { healP(P.maxHp * q.heal); } n++; }
+    for (const e of enemiesIn(P.x, P.y, radius)) { strike(e, q.coef, q.el, q.st, {knock: q.knock}); if (q.pull && !e.boss) { const a = angTo(e.x, e.y, P.x, P.y), f = q.pull * 7 * (e.champ ? .5 : 1); e.kx = (e.kx || 0) + Math.cos(a) * f; e.ky = (e.ky || 0) + Math.sin(a) * f; } if (q.heal && n < 6) { healP(P.maxHp * q.heal); } n++; }
     if (q.selfHeal) { healP(P.maxHp * q.selfHeal); ftext(P.x, P.y - 34, '+', '#5aff8a', 16); }
     sfx(q.shake ? 'boom' : 'cast');
   },
   zone(q) {
     const t = q.at === 'self' ? {x: P.x, y: P.y} : targetPoint(q.range);
-    G.zones.push({x: t.x, y: t.y, r: q.radius * areaMul(), q, t: 0, tt: 0, fired: 0, follow: q.at === 'self'});
+    const cnt = q.count || 1;
+    for (let i = 0; i < cnt; i++) {
+      const o = cnt > 1 ? {x: rnd(-q.spread, q.spread), y: rnd(-q.spread, q.spread)} : {x: 0, y: 0};
+      G.zones.push({x: clamp(t.x + o.x, WALL, G.w - WALL), y: clamp(t.y + o.y, WALL, G.h - WALL), r: q.radius * areaMul(), q: cnt > 1 ? Object.assign({}, q, {delay: q.delay + i * (q.stag || .12)}) : q, t: 0, tt: 0, fired: 0, follow: q.at === 'self'});
+    }
     sfx('cast');
   },
   dash(q, sk) {
-    const a = aimA();
-    P.dash = {a, t: 0, dur: .18, dist: q.dist, q, hit: new Set(), resetId: q.resetOnKill ? sk.id : null};
+    const a = aimA() + (q.rev ? Math.PI : 0);
+    P.dash = {a, t: 0, dur: .18, dist: q.dist, q, hit: new Set(), resetId: q.resetOnKill ? sk.id : null, land: q.land};
     P.invT = Math.max(P.invT, q.inv || .3);
     if (q.buff) addBuff(q.buff);
     P.face = a; sfx('swing');
@@ -450,6 +457,7 @@ const KIND = {
     addBuff({n: q.n, dur: q.dur, mods: q.mods, col: q.col});
     if (q.shield) P.shield = P.maxHp * q.shield;
     if (q.inv) P.divine = q.dur;
+    if (q.heal) { healP(P.maxHp * q.heal); ftext(P.x, P.y - 34, '+' + fmt(P.maxHp * q.heal), '#5aff8a', 16); }
     vfxRing(P.x, P.y, 60, q.col || '#fff', .5, 6); sfx('cast');
   },
   spin(q) { P.spin = {t: q.dur, tk: 0, q, ang: 0}; sfx('swing'); },
@@ -464,11 +472,12 @@ const KIND = {
   summon(q, sk) {
     const cap = q.cap + P.s.minCap;
     const same = G.minions.filter(m => m.type === q.type);
+    const T = {skel: {r: 11, hp: .35, spd: 190}, golem: {r: 24, hp: 1.5, spd: 150}, mage: {r: 10, hp: .25, spd: 150, rng: 340, rate: 1.1}, hound: {r: 9, hp: .2, spd: 300}, totem: {r: 12, hp: .3, spd: 0, rng: 470, rate: q.rate || .5}}[q.type];
     for (let i = 0; i < q.n; i++) {
       if (same.length + i >= cap) { const old = G.minions.find(m => m.type === q.type); if (old) G.minions.splice(G.minions.indexOf(old), 1); }
-      const gol = q.type === 'golem', a = rnd(0, TAU);
-      const hp = P.maxHp * (gol ? 1.5 : .35) * (1 + P.s.minHp / 100) + 40;
-      const m = {type: q.type, x: P.x + Math.cos(a) * 40, y: P.y + Math.sin(a) * 40, r: gol ? 24 : 11, hp, max: hp, coef: q.coef, life: q.dur, acd: 0, spd: gol ? 150 : 190, atk: 0, gol};
+      const gol = q.type === 'golem', a = rnd(0, TAU), tp = q.type === 'totem' ? targetPoint(260) : {x: P.x + Math.cos(a) * 40, y: P.y + Math.sin(a) * 40};
+      const hp = P.maxHp * T.hp * (1 + P.s.minHp / 100) + 40;
+      const m = {type: q.type, x: tp.x, y: tp.y, r: T.r, hp, max: hp, coef: q.coef, life: q.dur, acd: 0, spd: T.spd, atk: 0, gol, rng: T.rng, rate: T.rate, el: q.el || 'shadow'};
       G.minions.push(m); burst(m.x, m.y, '#c58bff', 10, 100, .5, 3);
     }
     sfx('cast');
@@ -712,17 +721,29 @@ function bossAttack(e, ph) {
 function updateMinion(m, dt) {
   m.life -= dt;
   if (m.life <= 0 || m.hp <= 0) { m.dead = true; burst(m.x, m.y, '#c58bff', 8, 100, .4, 3); return; }
-  let best = null, bd = 420;
+  let best = null, bd = m.rng || 420;
   for (const e of G.enemies) if (e.hp > 0) { const d = dist(m.x, m.y, e.x, e.y); if (d < bd) { bd = d; best = e; } }
   m.acd -= dt;
+  const s = P.s, dmg = () => s.wdmg * m.coef * (1 + (s.minDmg + s.dmgPct * .5) / 100) * (1 + (s.elem[m.el] || 0) / 100);
+  if (m.rng) {            // ranged minions: totem (stationary) / skeletal mage
+    if (best && m.acd <= 0) { m.acd = m.rate; vfxBolt(m.x, m.y - 12, best.x, best.y, ELEM[m.el] ? ELEM[m.el].c : '#c58bff', .14); hurtEnemy(best, dmg(), false, m.el, {}); }
+    if (m.spd > 0) {
+      const d = dist(m.x, m.y, P.x, P.y);
+      if (best && bd < 160) { const a = angTo(best.x, best.y, m.x, m.y); m.x += Math.cos(a) * m.spd * dt; m.y += Math.sin(a) * m.spd * dt; }
+      else if (!best && d > 90) moveTo(m, P.x, P.y, m.spd * (d > 300 ? 1.6 : 1), dt);
+      if (d > 700) { m.x = P.x; m.y = P.y; }
+      resolveObs(m, m.r);
+    }
+    return;
+  }
   if (best) {
     const reach = m.r + best.r + 10;
     if (bd > reach * .9) moveTo(m, best.x, best.y, m.spd, dt);
     else if (m.acd <= 0) {
-      m.acd = m.gol ? 1.0 : .8;
-      const s = P.s, d = s.wdmg * m.coef * (1 + (s.minDmg + s.dmgPct * .5) / 100) * (1 + (s.elem.shadow || 0) / 100);
-      hurtEnemy(best, d, false, 'shadow', {}); if (m.gol) explode(best.x, best.y, 60, 0, 'shadow');
-      for (const e of enemiesIn(best.x, best.y, m.gol ? 70 : 0)) if (e !== best) hurtEnemy(e, d * .5, false, 'shadow', {});
+      m.acd = m.gol ? 1.0 : m.type === 'hound' ? .5 : .8;
+      const d = dmg();
+      hurtEnemy(best, d, false, m.el, {}); if (m.gol) explode(best.x, best.y, 60, 0, 'shadow');
+      for (const e of enemiesIn(best.x, best.y, m.gol ? 70 : 0)) if (e !== best) hurtEnemy(e, d * .5, false, m.el, {});
     }
   } else {
     const d = dist(m.x, m.y, P.x, P.y);
@@ -752,9 +773,9 @@ function update(dt) {
   if (P.dash) {
     const d = P.dash; d.t += dt; const step = d.dist / d.dur * dt;
     P.x += Math.cos(d.a) * step; P.y += Math.sin(d.a) * step; resolveObs(P, P.r);
-    if (!d.q.generic) for (const e of G.enemies) if (e.hp > 0 && !d.hit.has(e) && dist(P.x, P.y, e.x, e.y) < d.q.radius + e.r) { d.hit.add(e); strike(e, d.q.coef, d.q.el, d.q.st, {knock: 60}); }
+    if (!d.q.generic && d.q.coef > 0) for (const e of G.enemies) if (e.hp > 0 && !d.hit.has(e) && dist(P.x, P.y, e.x, e.y) < d.q.radius + e.r) { d.hit.add(e); strike(e, d.q.coef, d.q.el, d.q.st, {knock: 60}); }
     if (G.parts.length < 600) burst(P.x, P.y, '#fff', 1, 40, .25, 3);
-    if (d.t >= d.dur) P.dash = null;
+    if (d.t >= d.dur) { if (d.land) { const L = d.land; vfxRing(P.x, P.y, L.radius * areaMul(), L.col || '#fff', .4, 8); shake(9); sfx('boom'); for (const e of enemiesIn(P.x, P.y, L.radius * areaMul())) strike(e, L.coef, L.el || 'phys', L.st, {knock: 80}); } P.dash = null; }
   } else {
     const sp = s.speed * (P.spin ? .8 : 1);
     P.vx += (ix * sp - P.vx) * Math.min(1, dt * 14); P.vy += (iy * sp - P.vy) * Math.min(1, dt * 14);
@@ -769,8 +790,7 @@ function update(dt) {
   if (mode === 'play' && !panel) {
     if (mouse.l) playerBasic();
     if (mouse.r) castSlot(0);
-    if (keys.KeyQ) castSlot(1); if (keys.KeyE) castSlot(2); if (keys.KeyR) castSlot(3);
-    if (keys.Digit1) castSlot(0); if (keys.Digit2) castSlot(1); if (keys.Digit3) castSlot(2); if (keys.Digit4) castSlot(3);
+    for (let i = 1; i < 10; i++) if (keys[SLOT_KEYS[i]]) castSlot(i);
   }
   // zones
   for (let i = G.zones.length - 1; i >= 0; i--) {
@@ -782,6 +802,7 @@ function update(dt) {
       for (const e of enemiesIn(z.x, z.y, z.r)) {
         if (q.coef > 0) strike(e, q.coef, q.el, q.st); else if (q.st) for (const k in q.st) applyStatus(e, k, q.st[k], 0);
       }
+      if (q.pull) for (const e of enemiesIn(z.x, z.y, z.r)) if (!e.boss) { const a = angTo(e.x, e.y, z.x, z.y), f = q.pull * 7; e.kx = (e.kx || 0) + Math.cos(a) * f; e.ky = (e.ky || 0) + Math.sin(a) * f; }
       if (q.heal && dist(P.x, P.y, z.x, z.y) < z.r) healP(P.maxHp * q.heal);
       if (q.corpse) {
         const used = G.corpses.filter(c => dist(c.x, c.y, z.x, z.y) < z.r).slice(0, 12);
@@ -796,6 +817,16 @@ function update(dt) {
   // projectiles
   for (let i = G.projs.length - 1; i >= 0; i--) {
     const p = G.projs[i];
+    if (p.homing) {
+      let nb = null, nd = 420; for (const e of G.enemies) if (e.hp > 0 && !p.hit.has(e)) { const d = dist(p.x, p.y, e.x, e.y); if (d < nd) { nd = d; nb = e; } }
+      if (nb) { const sp = Math.hypot(p.vx, p.vy), cur = Math.atan2(p.vy, p.vx), df = clamp(angDiff(angTo(p.x, p.y, nb.x, nb.y), cur), -p.homing * dt, p.homing * dt); p.vx = Math.cos(cur + df) * sp; p.vy = Math.sin(cur + df) * sp; p.a = cur + df; }
+    }
+    p.age += dt;
+    if (p.ret && p.age > p.life0 * .45) {
+      if (!p.rt) { p.rt = 1; p.hit.clear(); p.pierce = 99; p.life = Math.max(p.life, .9); }
+      const sp = Math.hypot(p.vx, p.vy) || 600, a = angTo(p.x, p.y, P.x, P.y); p.vx = Math.cos(a) * sp * 1.1; p.vy = Math.sin(a) * sp * 1.1; p.a = a;
+      if (dist(p.x, p.y, P.x, P.y) < 22) p.life = 0;
+    }
     p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
     if (p.pulse) { p.pt += dt; if (p.pt >= p.pulse.every) { p.pt = 0; const rad = p.pulse.radius * areaMul(); vfxRing(p.x, p.y, rad, p.col, .25, 3); for (const e of enemiesIn(p.x, p.y, rad)) strike(e, p.pulse.coef, p.el, p.st, {noProc: true}); } }
     let dead = p.life <= 0 || p.x < 0 || p.y < 0 || p.x > G.w || p.y > G.h;
@@ -809,7 +840,10 @@ function update(dt) {
     }
     if (dead && p.aoe && !p.hit.size && p.life <= 0) explode(p.x, p.y, p.aoe, p.aoeCoef, p.el, {st: p.st, noProc: true});
     if (G.parts.length < 500 && Math.random() < .5) G.parts.push({x: p.x, y: p.y, vx: 0, vy: 0, life: .22, max: .22, col: p.col, size: 2.5});
-    if (dead) G.projs.splice(i, 1);
+    if (dead) {
+      if (p.split && !p.child && !p.ret) { for (let k = 0; k < p.split; k++) { const an = k / p.split * TAU; spawnProj(p.x, p.y, an, {speed: 520, r: 5, coef: p.coef * .55, el: p.el, st: p.st, pierce: 0, life: .45, col: p.col}, {child: true}); } explode(p.x, p.y, 60, p.coef * .3, p.el, {noProc: true}); }
+      G.projs.splice(i, 1);
+    }
   }
   // enemy projectiles
   for (let i = G.eprojs.length - 1; i >= 0; i--) {
@@ -884,6 +918,7 @@ function update(dt) {
   cam.x += (tx - cam.x) * Math.min(1, dt * 9); cam.y += (ty - cam.y) * Math.min(1, dt * 9);
   cam.shake = Math.max(0, cam.shake - dt * 30);
 }
+const SLOT_KEYS = [null, 'KeyQ', 'KeyE', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
 function castSlot(i) { const id = P.slots[i]; if (id) castSkill(id); }
 
 const mmc = document.getElementById('mm'), mmx = mmc.getContext('2d');

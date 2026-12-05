@@ -3,7 +3,8 @@
    RIFTBOUND — UI (HUD, panels, title)
    ============================================================ */
 const $ = id => document.getElementById(id);
-const KEYLBL = ['RMB', 'Q', 'E', 'R'];
+const KEYLBL = ['RMB', 'Q', 'E', 'R', '1', '2', '3', '4', '5', '6'];
+let selSlot = null;
 
 /* ---------- toast / banner ---------- */
 function toast(msg, col) {
@@ -21,7 +22,7 @@ let slotKey = '';
 function buildSkillbar() {
   const c = CLASSES[P.cls];
   const defs = [{k:'LMB', icon:c.basic.icon, basic:true, id:'basic'}];
-  for (let i = 0; i < 4; i++) defs.push({k:KEYLBL[i], id:P.slots[i], slot:i});
+  for (let i = 0; i < 10; i++) defs.push({k:KEYLBL[i], id:P.slots[i], slot:i});
   defs.push({k:'SPC', icon:'💨', id:'dash', basic:true});
   defs.push({k:'F', icon:'🧪', id:'potion', basic:true});
   $('skillbar').innerHTML = defs.map((d, i) => {
@@ -51,9 +52,9 @@ function updateHUD() {
     if (cnt != null) el.querySelector('.cnt').textContent = cnt;
   };
   set(0, P.bcd, CLASSES[P.cls].basic.cd / (1 + P.s.aspd / 100));
-  for (let i = 0; i < 4; i++) { const id = P.slots[i]; if (id) set(i + 1, P.cd[id] || 0, P.cdMax[id], P.mana < SK[id].mana); else set(i + 1, 0, 0); }
-  set(5, P.dashCd, P.cdMax.dash || 2.6);
-  set(6, P.pcd, 5, false, P.potions);
+  for (let i = 0; i < 10; i++) { const id = P.slots[i]; if (id) set(i + 1, P.cd[id] || 0, P.cdMax[id], P.mana < SK[id].mana); else set(i + 1, 0, 0); }
+  set(11, P.dashCd, P.cdMax.dash || 2.6);
+  set(12, P.pcd, 5, false, P.potions);
   // floor info
   if (G) {
     $('floorName').textContent = `ชั้น ${G.floor} · ${G.zone.th}`;
@@ -191,21 +192,31 @@ function skillInfo(sk, r) {
   if (q.n > 1) parts.push(`×${q.n} ลูก`);
   if (q.dur && sk.kind !== 'zone') parts.push(`${(+q.dur).toFixed(1)}s`);
   if (q.jumps) parts.push(`กระโดด ${q.jumps} ครั้ง`);
+  if (q.hits > 1) parts.push(`ฟัน ${q.hits} ครั้ง`);
+  if (q.count) parts.push(`${q.count} จุด`);
+  if (q.waves) parts.push(`${q.waves} ระลอก`);
+  if (q.homing) parts.push('ตามเป้า');
+  if (q.ret) parts.push('บูมเมอแรง');
+  if (q.split) parts.push(`แตก ${q.split} เศษ`);
+  if (q.pull) parts.push('ดึงศัตรู');
+  if (q.type) parts.push({skel:'โครงกระดูก',golem:'โกเลม',mage:'จอมเวท',hound:'หมา/ร่างเงา',totem:'ทูเร็ต/โทเท็ม'}[q.type] + (q.n > 1 ? ' ×' + q.n : ''));
   if (q.radius) parts.push(`รัศมี ${q.radius}`);
   if (q.mods) parts.push(Object.entries(q.mods).map(([k, v]) => `${k}${v > 0 ? '+' : ''}${v}`).join(' '));
   return parts.join(' · ');
 }
 function renderSkills() {
   const c = CLASSES[P.cls];
+  const bar = KEYLBL.map((k, i) => { const sk = P.slots[i] && SK[P.slots[i]];
+    return `<div class="hb ${selSlot === i ? 'sel' : ''}" onclick="pickSlot(${i})" title="${sk ? sk.n : 'ช่องว่าง'}">${sk ? sk.icon : ''}<span>${k}</span></div>`; }).join('');
   const skCards = c.skills.map(sk => {
     const r = P.skills[sk.id] || 0, locked = P.level < sk.lvl;
     const pips = [0, 1, 2, 3, 4].map(i => `<span class="pip ${i < r ? 'on' : ''}"></span>`).join('');
-    const eff = r + P.s.allSkills;
-    const slots = r ? KEYLBL.map((k, i) => `<button class="btn mini ${P.slots[i] === sk.id ? 'on' : ''}" onclick="assignSlot('${sk.id}',${i})">${k}</button>`).join('') : '';
+    const eff = r + P.s.allSkills, at = P.slots.indexOf(sk.id);
+    const act = r ? `<button class="btn mini" onclick="assignSkill('${sk.id}')">${at >= 0 ? 'ย้ายไปช่อง' : 'ใส่ช่อง'} ${selSlot != null ? KEYLBL[selSlot] : '(ว่าง)'}</button>${at >= 0 ? `<button class="btn mini red" onclick="unslot(${at})">ถอด [${KEYLBL[at]}]</button>` : ''}` : '';
     return `<div class="skcard ${locked ? 'locked' : ''}"><div class="ic">${sk.icon}</div><div style="flex:1">
-      <div class="nm">${sk.n}<span class="pips">${pips}</span>${P.s.allSkills && r ? `<span style="color:#7ae6ff;font-size:11px"> +${P.s.allSkills}</span>` : ''} <span style="color:#778;font-size:11px;font-weight:400">${locked ? '🔒 เลเวล ' + sk.lvl : ''}</span></div>
+      <div class="nm">${sk.n}<span class="pips">${pips}</span>${P.s.allSkills && r ? `<span style="color:#7ae6ff;font-size:11px"> +${P.s.allSkills}</span>` : ''} <span style="color:#778;font-size:11px;font-weight:400">${locked ? '🔒 เลเวล ' + sk.lvl : ''}</span>${at >= 0 ? `<span class="slotTag">${KEYLBL[at]}</span>` : ''}</div>
       <div class="ds">${sk.d}</div><div class="nfo">${r ? 'ปัจจุบัน: ' + skillInfo(sk, eff) : 'ยังไม่ได้เรียน'}</div>${r && r < 5 ? `<div class="nfo" style="color:#7a9a7a">ถัดไป: ${skillInfo(sk, eff + 1)}</div>` : ''}
-      <div class="acts"><button class="btn mini gold" ${!locked && r < 5 && P.pts > 0 ? '' : 'disabled'} onclick="spendPt('${sk.id}',false)">+ ${r ? 'อัพ' : 'เรียน'}</button>${slots}</div></div></div>`;
+      <div class="acts"><button class="btn mini gold" ${!locked && r < 5 && P.pts > 0 ? '' : 'disabled'} onclick="spendPt('${sk.id}',false)">+ ${r ? 'อัพ' : 'เรียน'}</button>${act}</div></div></div>`;
   }).join('');
   const passCards = passivesFor(P.cls).map(p => {
     const r = P.pass[p.id] || 0;
@@ -213,11 +224,21 @@ function renderSkills() {
     return `<div class="skcard"><div class="ic">${p.icon}</div><div style="flex:1"><div class="nm">${p.n}<span class="pips">${pips}</span></div><div class="ds">${p.d}</div>
       <div class="acts"><button class="btn mini gold" ${r < 5 && P.pts > 0 ? '' : 'disabled'} onclick="spendPt('${p.id}',true)">+ อัพ</button></div></div></div>`;
   }).join('');
-  const cost = 50 * P.level;
-  $('panelBody').innerHTML = head(`📖 สกิล & พาสซีฟ — ${c.icon} ${c.n}`) + `<div class="pts">แต้มคงเหลือ: ${P.pts} <span style="color:#889;font-size:12px;font-weight:400">(ได้ 1 แต้ม/เลเวล · สกิล/พาสซีฟสูงสุด 5 แต้ม · แต้มมีจำกัด ต้องเลือกบิลด์!)</span></div>
-    <div class="skwrap"><div class="skcol"><div class="title2">สกิล (ใส่ได้ 4 ช่อง: เมาส์ขวา, Q, E, R)</div>${skCards}</div>
-    <div class="skcol" style="max-width:430px"><div class="title2">พาสซีฟ</div>${passCards}
+  const cost = 50 * P.level, learned = Object.keys(P.skills).length;
+  $('panelBody').innerHTML = head(`📖 สกิล & พาสซีฟ — ${c.icon} ${c.n}`) + `<div class="pts">แต้มคงเหลือ: ${P.pts} <span style="color:#889;font-size:12px;font-weight:400">(1 แต้ม/เลเวล · สกิล/พาสซีฟสูงสุด 5 แต้ม · เรียนแล้ว ${learned}/${c.skills.length} สกิล — แต้มมีจำกัด ต้องเลือกบิลด์!)</span></div>
+    <div class="title2" style="margin-top:8px">Hotbar 10 ช่อง — คลิกช่องเพื่อเลือก แล้วกด "ใส่ช่อง" ที่สกิล (ช่อง: เมาส์ขวา, Q, E, R, 1–6)</div>
+    <div class="hbrow">${bar}</div>
+    <div class="skwrap"><div class="skcol" style="min-width:560px"><div class="title2">สกิลแอคทีฟ (${c.skills.length})</div><div class="skgrid">${skCards}</div></div>
+    <div class="skcol" style="max-width:400px;min-width:300px"><div class="title2">พาสซีฟ</div>${passCards}
     <div style="margin-top:12px"><button class="btn red" onclick="respec()" ${P.gold >= cost ? '' : 'disabled'}>↺ รีเซ็ตแต้มทั้งหมด (${fmt(cost)} ทอง)</button></div></div></div>`;
+}
+function pickSlot(i) { selSlot = selSlot === i ? null : i; renderSkills(); }
+function unslot(i) { P.slots[i] = null; renderSkills(); }
+function assignSkill(id) {
+  let i = selSlot; if (i == null) i = P.slots.indexOf(null);
+  if (i < 0) { toast('Hotbar เต็ม — เลือกช่องที่จะแทนที่ก่อน', '#ffb060'); return; }
+  const cur = P.slots.indexOf(id); if (cur >= 0) P.slots[cur] = null;
+  P.slots[i] = id; selSlot = null; renderSkills();
 }
 function spendPt(id, passive) {
   if (P.pts <= 0) return;
@@ -228,15 +249,11 @@ function spendPt(id, passive) {
   if (!passive && tbl[id] === 1 && !P.slots.includes(id)) { const i = P.slots.indexOf(null); if (i >= 0) P.slots[i] = id; }
   recalc(); sfx('pick'); renderSkills();
 }
-function assignSlot(id, i) {
-  for (let k = 0; k < 4; k++) if (P.slots[k] === id) P.slots[k] = null;
-  P.slots[i] = id; renderSkills();
-}
 function respec() {
   const cost = 50 * P.level; if (P.gold < cost) return;
   P.gold -= cost; let total = 0;
   for (const k in P.skills) total += P.skills[k]; for (const k in P.pass) total += P.pass[k];
-  P.pts += total; P.skills = {}; P.pass = {}; P.slots = [null, null, null, null]; recalc();
+  P.pts += total; P.skills = {}; P.pass = {}; P.slots = Array(10).fill(null); recalc();
   toast('รีเซ็ตแต้มแล้ว จัดบิลด์ใหม่ได้เลย', '#9fe'); renderSkills();
 }
 
