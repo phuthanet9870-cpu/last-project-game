@@ -122,7 +122,7 @@ setInterval(() => {
   if (!NET.ws || NET.ws.readyState !== 1 || !G || !P || (mode !== 'play' && mode !== 'dead')) return;
   const s = JSON.stringify({t: 'p', x: Math.round(P.x), y: Math.round(P.y), f: Math.round(P.face * 100) / 100, a: P.castT > 0 || P.dash ? 1 : 0, d: P.hp <= 0 ? 1 : 0}), now = Date.now();
   if (s !== NET.lastSent || now - NET.sendT > 1500) { NET.lastSent = s; NET.sendT = now; NET.ws.send(s); }
-}, 100);
+}, 150);
 { // let other players see when we cast
   const _cs = castSkill;
   castSkill = function (id) { const r = _cs.apply(this, arguments); if (NET.ws && NET.ws.readyState === 1 && P.castT > 0) NET.ws.send(JSON.stringify({t: 'k', a: Math.round(P.face * 100) / 100, s: id})); return r; };
@@ -204,6 +204,7 @@ function netTick() {
   if (G.hostPending && Date.now() - G.hostPending > 5000) hostSpawnWorld();      // server never answered: play this map alone
   if (!NET.sync || !NET.ws || NET.ws.readyState !== 1) return;
   if (NET.guest) { for (let i = G.enemies.length - 1; i >= 0; i--) { const e = G.enemies[i]; if (e.puppet && G.t - e.seen > 4) { e.dead = true; e.hp = 0; } } return; }
+  if (!NET.others.size) { NET.fxq.length = 0; NET.sent.clear(); NET.need = true; NET.fullT = 0; NET.snapT = 0; return; }   // alone in the room: nobody to tell (saves server messages)
   const now = Date.now(), list = [], full = [], cur = new Set(), every = NET.need || now - NET.fullT > 5000;
   for (const e of G.enemies) {
     if (e.dummy || e.dead || e.puppet) continue;
@@ -216,9 +217,9 @@ function netTick() {
   if (gone.length) netSend({t: 'rm', i: gone});
   netSend({t: 'ep', e: list, tor: G.tor || 0});
   if (NET.fxq.length) { const t = performance.now(); netSend({t: 'fx', l: NET.fxq.map(f => { const o = Object.assign({}, f, {lg: Math.min(.6, (t - f.n) / 1000)}); delete o.n; return o; })}); NET.fxq.length = 0; }
-  if (now - NET.snapT > 4000) { NET.snapT = now; netSend({t: 'snap', e: G.enemies.filter(e => !e.dummy && !e.dead && !e.puppet).map(entFull), tor: G.tor || 0, mb: G.mapBoss ? Math.round(G.mapBoss.t) : 0}); }
+  if (every || now - NET.snapT > 4000) { NET.snapT = now; netSend({t: 'snap', e: G.enemies.filter(e => !e.dummy && !e.dead && !e.puppet).map(entFull), tor: G.tor || 0, mb: G.mapBoss ? Math.round(G.mapBoss.t) : 0}); }
 }
-setInterval(netTick, 100);
+setInterval(netTick, 140);
 /* ---- guest -> host ---- */
 function netDamage(e, d, crit, el, o) { if (NET.guest) NET.dq.push([e.id, Math.round(d * 10) / 10, crit ? 1 : 0, el, o && o.kb || 1]); }
 function netStatus(e, k, a, d) { if (NET.guest) NET.ds.push([e.id, k, a, Math.round(d)]); }
